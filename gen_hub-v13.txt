@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+
 local function resolveParentGui()
 	local ok, res = pcall(function()
 		if typeof(gethui) == "function" then
@@ -8,6 +9,7 @@ local function resolveParentGui()
 		return nil
 	end)
 	if ok and res then return res end
+
 	local okCore, coreRes = pcall(function()
 		return game:GetService("CoreGui")
 	end)
@@ -19,13 +21,14 @@ local function resolveParentGui()
 		end)
 		if testOk then return coreRes end
 	end
+
 	local lp = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
 	return lp:WaitForChild("PlayerGui")
 end
-local parentGui = resolveParentGui()
 
+local parentGui = resolveParentGui()
 local VALID_KEY = "GENHUB-ONTOP"
-local SCRIPT_URL = "https://raw.githubusercontent.com/Genhq/GenHub/refs/heads/main/gen_hub-v13.txt"
+local HUB_URL = "https://raw.githubusercontent.com/Genhq/GenHub/refs/heads/main/gen_hub-v13.txt"
 
 local oldKeyGui = parentGui:FindFirstChild("GenHubKeyUI")
 if oldKeyGui then oldKeyGui:Destroy() end
@@ -38,9 +41,17 @@ keyGui.DisplayOrder = 999999
 keyGui.Parent = parentGui
 
 local frame = Instance.new("Frame")
+frame.Name = "KeyFrame"
 frame.AnchorPoint = Vector2.new(0.5, 0.5)
 frame.Size = UDim2.fromOffset(320, 175)
 frame.Position = UDim2.fromScale(0.5, 0.5)
+frame.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
+frame.Active = true
+frame.Draggable = true
+frame.ZIndex = 5
+frame.Parent = keyGui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
 local keyScale = Instance.new("UIScale")
 keyScale.Parent = frame
 do
@@ -48,11 +59,6 @@ do
 	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 	keyScale.Scale = math.clamp(math.min((vp.X - 24) / 320, (vp.Y - 24) / 175, 1), 0.7, 1.15)
 end
-frame.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
-frame.Active = true
-frame.Draggable = true
-frame.Parent = keyGui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
 
 local stroke = Instance.new("UIStroke")
 stroke.Color = Color3.fromRGB(85, 145, 255)
@@ -68,6 +74,7 @@ title.TextColor3 = Color3.fromRGB(240, 246, 255)
 title.Font = Enum.Font.GothamBold
 title.TextSize = 15
 title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 10
 title.Parent = frame
 
 local box = Instance.new("TextBox")
@@ -80,11 +87,13 @@ box.TextColor3 = Color3.new(1, 1, 1)
 box.Font = Enum.Font.Gotham
 box.TextSize = 13
 box.ClearTextOnFocus = false
+box.Active = true
+box.ZIndex = 10
 box.Parent = frame
 Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
 
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -24, 0, 22)
+status.Size = UDim2.new(1, -104, 0, 22)
 status.Position = UDim2.fromOffset(12, 90)
 status.BackgroundTransparency = 1
 status.Text = "Key required to load hub"
@@ -92,6 +101,7 @@ status.TextColor3 = Color3.fromRGB(170, 190, 218)
 status.Font = Enum.Font.Gotham
 status.TextSize = 11
 status.TextXAlignment = Enum.TextXAlignment.Left
+status.ZIndex = 10
 status.Parent = frame
 
 local fillBtn = Instance.new("TextButton")
@@ -102,6 +112,7 @@ fillBtn.Text = "Paste Key"
 fillBtn.TextColor3 = Color3.fromRGB(165, 205, 255)
 fillBtn.Font = Enum.Font.GothamBold
 fillBtn.TextSize = 10
+fillBtn.Active = true
 fillBtn.ZIndex = 10
 fillBtn.Parent = frame
 Instance.new("UICorner", fillBtn).CornerRadius = UDim.new(0, 5)
@@ -119,1380 +130,1389 @@ submit.Text = "Unlock & Load"
 submit.TextColor3 = Color3.new(1, 1, 1)
 submit.Font = Enum.Font.GothamBold
 submit.TextSize = 13
-submit.ZIndex = 10
-box.ZIndex = 10
-frame.ZIndex = 5
 submit.Active = true
-box.Active = true
+submit.ZIndex = 10
 submit.Parent = frame
 Instance.new("UICorner", submit).CornerRadius = UDim.new(0, 7)
 
 local unlocked = false
+local function startLocalHub()
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local CoreGui = game:GetService("CoreGui")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local TeleportService = game:GetService("TeleportService")
+	local LocalPlayer = Players.LocalPlayer
+	local function resolveParentGui()
+	local ok, res = pcall(function()
+	if typeof(gethui) == "function" then
+		return gethui()
+	end
+	return nil
+	end)
+	if ok and res then return res end
+	local okCore, coreRes = pcall(function()
+	return game:GetService("CoreGui")
+	end)
+	if okCore and coreRes then
+	local testOk = pcall(function()
+		local f = Instance.new("Folder")
+		f.Parent = coreRes
+		f:Destroy()
+	end)
+	if testOk then return coreRes end
+	end
+	local lp = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	return lp:WaitForChild("PlayerGui")
+	end
+	local parentGui = resolveParentGui()
+
+	-- Cleanup previous Gen hub
+	local old = parentGui:FindFirstChild("GenHubUI")
+	if old then old:Destroy() end
+
+	-- ==========================================
+	-- SHARED STATE
+	-- ==========================================
+	-- 1. Ball Hitbox
+	local HB_ENABLED = true
+	local BALL_SIZE = 8
+	local HB_TRANSPARENCY = 0.5
+	local HB_COLOR_INDEX = 1
+	local HB_COLORS = {
+		{ Name = "Blue",   Color = Color3.fromRGB(70, 140, 255) },
+		{ Name = "Red",    Color = Color3.fromRGB(255, 75, 75) },
+		{ Name = "Green",  Color = Color3.fromRGB(60, 210, 120) },
+		{ Name = "Yellow", Color = Color3.fromRGB(255, 210, 60) },
+		{ Name = "Purple", Color = Color3.fromRGB(175, 95, 255) },
+		{ Name = "White",  Color = Color3.fromRGB(240, 245, 255) },
+	}
+	local HB_ORIGINALS = {}
+	local HB_BOXES = {}
+
+	-- 2. Real FFlag Controller (no HRP/character spin spoof)
+	local FFLAG_DESYNC_ENABLED = false
+	local FFLAG_PRESET = "Balanced" -- "Balanced", "LowRate", "HighFPS"
+	local savedFlagValues = {}
+	local FFLAG_PRESETS = {
+		Balanced = {
+			{"DFIntTaskSchedulerTargetFps", 120},
+			{"DFIntS2PhysicsSenderRate", 30},
+			{"DFIntPhysicsSenderMaxBandwidthBps", 20000},
+			{"DFIntMaxFrameBufferSize", 4},
+		},
+		LowRate = {
+			{"DFIntS2PhysicsSenderRate", 15},
+			{"DFIntPhysicsSenderMaxBandwidthBps", 10000},
+			{"DFIntMaxFrameBufferSize", 6},
+		},
+		HighFPS = {
+			{"DFIntTaskSchedulerTargetFps", 240},
+			{"FFlagDebugForceFutureIsBrightPhase3", false},
+			{"DFIntDebugFRMQualityLevelOverride", 1},
+		},
+		NetSafe = {
+			{"DFIntS2PhysicsSenderRate", 60},
+			{"DFIntPhysicsSenderMaxBandwidthBps", 50000},
+			{"DFIntMaxFrameBufferSize", 2},
+		},
+	}
+
+	-- Max Serve (VBL)
+	local MAX_SERVE_ENABLED = false
+	local MAX_SERVE_POWER = 100 -- % (1-100)
+	local MAX_SERVE_UP_FORCE = 72
+	local MAX_SERVE_FWD_FORCE = 115
+	local MAX_SERVE_AUTO_AIM = true
+	local MAX_SERVE_COOLDOWN = 0.35
+	local lastServeTick = 0
+
+	-- Style / Ability Spin Config (Knit RF.Roll)
+	local TARGET_STYLES = {"sanju", "Timeskip Kyamo", "Timeskip Hinto"}
+	local TARGET_ABILITIES = {"Extra Touch", "Magnetic Pull", "Shield Breaker"}
+	local SPIN_MIN_INTERVAL = 0.55
+	local SPIN_MAX_INTERVAL = 3.0
+	local styleSpinInterval = SPIN_MIN_INTERVAL
+	local styleAuto = false
+	local styleRunId = 0
+	local styleRolling = false
+	local styleRollCount = 0
+	local abilitySpinInterval = SPIN_MIN_INTERVAL
+	local abilityAuto = false
+	local abilityRunId = 0
+	local abilityRolling = false
+	local abilityRollCount = 0
+	local lastFoundStyle = "None"
+	local lastFoundAbility = "None"
+
+	-- Directional Jump (Camera Auto-Shift)
+	local DIR_JUMP_ENABLED = false
+	local DIR_JUMP_FORCE = 52
+	local DIR_JUMP_UP = 56
+	local DIR_JUMP_COOLDOWN = 0.25
+	local lastDirJumpTick = 0
+
+	-- Mobile button lock state
+	local MOBILE_LOCKED = false
+
+	-- VBL Extra Features (Auto Bump, Auto Spike, Auto Block, Jump/Speed Boost, Ball ESP, Anti-AFK)
+	local BALL_ESP_ENABLED = true
+	local ANTI_AFK_ENABLED = true
+	local JUMP_BOOST = 50 -- default 50
+	local SPEED_BOOST = 16 -- default 16
+	local BOOST_ACTIVE = false
+	local espGui = nil
+
+	-- 3. TSH Charge Freeze
+	local CHARGE = 0
+	local CHARGING = false
+	local HOLD_DURATION = 1.6
+	local LOCK_ROTATION = true
+	local SHOW_MARKER = true
+	local AUTO_RELEASE_AT_100 = false
+	local anchorCF = nil
+	local anchorPart = nil
+	local freezeTask = nil
+	local savedStates = {}
+
+	-- ==========================================
+	-- MODULE 1: BALL HITBOX LOGIC
+	-- ==========================================
+	local function isBall(obj)
+		if not obj:IsA("BasePart") then return false end
+		local n = obj.Name:lower()
+		return n:find("ball", 1, true) ~= nil or n:find("volleyball", 1, true) ~= nil
+	end
+
+	local function ensureBox(part, color, transp)
+		local box = HB_BOXES[part]
+		if not box or not box.Parent then
+			box = Instance.new("SelectionBox")
+			box.Name = "GenHub_HitboxOutline"
+			box.Adornee = part
+			box.LineThickness = 0.05
+			box.Parent = parentGui
+			HB_BOXES[part] = box
+		end
+		box.Color3 = color
+		box.SurfaceColor3 = color
+		box.SurfaceTransparency = math.clamp(transp + 0.25, 0.1, 0.95)
+		box.Transparency = math.clamp(transp * 0.6, 0, 0.9)
+	end
+
+	local function clearBoxes()
+		for part, box in pairs(HB_BOXES) do
+			if box then pcall(function() box:Destroy() end) end
+			HB_BOXES[part] = nil
+		end
+	end
+
+	local function restoreBalls()
+		clearBoxes()
+		for part, data in pairs(HB_ORIGINALS) do
+			if part and part.Parent then
+				part.Size = data.Size
+				part.Transparency = data.Transparency
+				part.Color = data.Color
+			end
+		end
+		table.clear(HB_ORIGINALS)
+	end
+
+	local function updateBalls()
+		if not HB_ENABLED then return end
+		local vec = Vector3.new(BALL_SIZE, BALL_SIZE, BALL_SIZE)
+		local col = HB_COLORS[HB_COLOR_INDEX].Color
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if isBall(obj) then
+				if not HB_ORIGINALS[obj] then
+					HB_ORIGINALS[obj] = { Size = obj.Size, Transparency = obj.Transparency, Color = obj.Color }
+				end
+				obj.Size = vec
+				obj.Color = col
+				obj.Transparency = HB_TRANSPARENCY
+				ensureBox(obj, col, HB_TRANSPARENCY)
+			end
+		end
+	end
+
+	-- ==========================================
+	-- MODULE 2: DESYNC & FFLAGS LOGIC
+	-- ==========================================
+	local function getHRP()
+		local char = LocalPlayer.Character
+		return char and char:FindFirstChild("HumanoidRootPart")
+	end
+
+	local function getFFlagSetter()
+		if typeof(setfflag) == "function" then return setfflag end
+		if typeof(setfflagvalue) == "function" then return setfflagvalue end
+		return nil
+	end
+
+	local function getFFlagGetter()
+		if typeof(getfflag) == "function" then return getfflag end
+		if typeof(getfflagvalue) == "function" then return getfflagvalue end
+		return nil
+	end
+
+	local function trySetFFlag(name, val)
+		local setter = getFFlagSetter()
+		if not setter then return false end
+		local ok, res = pcall(function()
+			if typeof(val) == "boolean" then
+				return setter(name, val and "True" or "False")
+			end
+			return setter(name, tostring(val))
+		end)
+		return ok and (res ~= false)
+	end
+
+	local function applyFastFlags(presetName)
+		local key = presetName or FFLAG_PRESET
+		local list = FFLAG_PRESETS[key] or FFLAG_PRESETS.Balanced
+		local getter = getFFlagGetter()
+		local applied, failed = 0, 0
+		for _, entry in ipairs(list) do
+			local name, val = entry[1], entry[2]
+			if getter and savedFlagValues[name] == nil then
+				local ok, oldVal = pcall(getter, name)
+				if ok then savedFlagValues[name] = oldVal end
+			end
+			if trySetFFlag(name, val) then
+				applied += 1
+			else
+				failed += 1
+			end
+		end
+		return applied, failed
+	end
+
+	local function restoreFastFlags()
+		local restored = 0
+		for name, oldVal in pairs(savedFlagValues) do
+			if trySetFFlag(name, oldVal) then restored += 1 end
+		end
+		return restored
+	end
+
+
+
+	-- ==========================================
+	-- MODULE 3: TSH CHARGE FREEZE LOGIC
+	-- ==========================================
+	local function getCharacterParts()
+		local char = LocalPlayer.Character
+		if not char then return nil, nil, nil end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		return char, hum, hrp
+	end
+
+	local function ensureFreezeMarker(cf)
+		if not SHOW_MARKER then return end
+		if anchorPart and anchorPart.Parent then
+			anchorPart.CFrame = cf * CFrame.new(0, -2.8, 0)
+			return
+		end
+		local p = Instance.new("Part")
+		p.Name = "GenHub_TSHAnchor"
+		p.Size = Vector3.new(2.2, 0.25, 2.2)
+		p.Anchored = true
+		p.CanCollide = false
+		p.Material = Enum.Material.Neon
+		p.Color = Color3.fromRGB(255, 190, 50)
+		p.Transparency = 0.35
+		p.CFrame = cf * CFrame.new(0, -2.8, 0)
+		p.Parent = workspace
+		anchorPart = p
+	end
+
+	local function clearFreezeMarker()
+		if anchorPart then
+			pcall(function() anchorPart:Destroy() end)
+			anchorPart = nil
+		end
+	end
+
+	local function setCharacterFreeze(state)
+		local char, hum, hrp = getCharacterParts()
+		if not char or not hum or not hrp then return end
+		if state then
+			anchorCF = hrp.CFrame
+			savedStates = {
+				WalkSpeed = hum.WalkSpeed,
+				JumpPower = hum.JumpPower,
+				AutoRotate = hum.AutoRotate,
+				Anchored = hrp.Anchored,
+			}
+			hum.WalkSpeed = 0
+			hum.JumpPower = 0
+			hum.AutoRotate = false
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.Anchored = true
+			ensureFreezeMarker(anchorCF)
+		else
+			clearFreezeMarker()
+			if hrp and hrp.Parent then
+				hrp.Anchored = false
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+			end
+			if hum and hum.Parent then
+				hum.WalkSpeed = savedStates.WalkSpeed or 16
+				hum.JumpPower = savedStates.JumpPower or 50
+				hum.AutoRotate = (savedStates.AutoRotate ~= false)
+			end
+			table.clear(savedStates)
+			anchorCF = nil
+		end
+	end
+
+
+	-- ==========================================
+	-- V12 SAFE RUNTIME HELPERS (BOOSTS, VBL, ESP, FREEZE)
+	-- ==========================================
+	local function applyBoosts()
+		local char, hum = getCharacterParts()
+		if not char or not hum then return end
+		pcall(function()
+			hum.WalkSpeed = SPEED_BOOST
+			hum.JumpPower = JUMP_BOOST
+			hum.UseJumpPower = true
+		end)
+	end
+
+	local function clearBallESP()
+		if espGui then
+			pcall(function() espGui:Destroy() end)
+			espGui = nil
+		end
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj.Name == "GenHub_BallESP" then
+				pcall(function() obj:Destroy() end)
+			end
+		end
+	end
+
+	local function updateBallESP()
+		if not BALL_ESP_ENABLED then
+			clearBallESP()
+			return
+		end
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if isBall(obj) and not obj:FindFirstChild("GenHub_BallESP") then
+				local bb = Instance.new("BillboardGui")
+				bb.Name = "GenHub_BallESP"
+				bb.Size = UDim2.fromOffset(90, 24)
+				bb.StudsOffset = Vector3.new(0, 3, 0)
+				bb.AlwaysOnTop = true
+				bb.Parent = obj
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.fromScale(1, 1)
+				lbl.BackgroundTransparency = 0.35
+				lbl.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+				lbl.TextColor3 = Color3.fromRGB(120, 210, 255)
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextSize = 11
+				lbl.Text = "BALL"
+				lbl.Parent = bb
+				Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+			end
+		end
+	end
+
+	local function getNearestBall()
+		local hrp = getHRP()
+		if not hrp then return nil, math.huge end
+		local best, bestDist = nil, math.huge
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if isBall(obj) then
+				local d = (obj.Position - hrp.Position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					best = obj
+				end
+			end
+		end
+		return best, bestDist
+	end
+
+	local function applyMaxServeBoost(ball)
+		if not ball or not ball:IsA("BasePart") then return end
+		local hrp = getHRP()
+		local cam = workspace.CurrentCamera
+		local dir = (cam and cam.CFrame.LookVector) or (hrp and hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+		local flat = Vector3.new(dir.X, 0, dir.Z)
+		if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) else flat = flat.Unit end
+		local powerScale = math.clamp(MAX_SERVE_POWER / 100, 0.05, 1.5)
+		pcall(function()
+			ball.AssemblyLinearVelocity = flat * (MAX_SERVE_FWD_FORCE * powerScale) + Vector3.new(0, MAX_SERVE_UP_FORCE * powerScale, 0)
+		end)
+	end
+
+	local function runVBLAssists(now)
+		updateBallESP()
+		local ball, dist = getNearestBall()
+		if ball and MAX_SERVE_ENABLED and dist <= 12.5 and (now - lastServeTick >= MAX_SERVE_COOLDOWN) then
+			lastServeTick = now
+			applyMaxServeBoost(ball)
+		end
+	end
+
+	local function stopFreeze(reason)
+		CHARGING = false
+		CHARGE = 0
+		if freezeTask then
+			pcall(task.cancel, freezeTask)
+			freezeTask = nil
+		end
+		setCharacterFreeze(false)
+	end
+
+	local function startFreeze()
+		if CHARGING then
+			stopFreeze("CANCELLED")
+			return
+		end
+		CHARGING = true
+		CHARGE = 0
+		setCharacterFreeze(true)
+		local startT = os.clock()
+		freezeTask = task.spawn(function()
+			while CHARGING do
+				local elapsed = os.clock() - startT
+				CHARGE = math.clamp((elapsed / math.max(HOLD_DURATION, 0.1)) * 100, 0, 100)
+				if AUTO_RELEASE_AT_100 and CHARGE >= 100 then
+					stopFreeze("AUTO_RELEASE")
+					break
+				end
+				task.wait(0.05)
+			end
+		end)
+	end
+
+	local function syncMaxServeToggle()
+		-- Hooked safely for hotkey G
+	end
+
+	local function makeToggle(parent, yPos, label, initial, onToggle)
+		local state = initial and true or false
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(0.49, -4, 0, 34)
+		btn.Position = UDim2.fromOffset(0, yPos)
+		btn.BackgroundColor3 = state and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(42, 48, 62)
+		btn.Text = label .. ": " .. (state and "ON" or "OFF")
+		btn.TextColor3 = Color3.new(1, 1, 1)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 12
+		btn.Parent = parent
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+		btn.MouseButton1Click:Connect(function()
+			state = not state
+			btn.Text = label .. ": " .. (state and "ON" or "OFF")
+			btn.BackgroundColor3 = state and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(42, 48, 62)
+			if onToggle then onToggle(state) end
+		end)
+		return btn
+	end
+
+	-- ==========================================
+	-- GIANT "Gen hub" UI
+	-- ==========================================
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "GenHubUI"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 999999
+	gui.Parent = parentGui
+
+	local main = Instance.new("Frame")
+	main.Name = "MainWindow"
+	main.AnchorPoint = Vector2.new(0.5, 0.5)
+	main.Size = UDim2.fromOffset(560, 390)
+	main.Position = UDim2.fromScale(0.5, 0.5)
+	local uiScale = Instance.new("UIScale")
+	uiScale.Parent = main
+	local function refreshScale()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		local sx = (vp.X - 24) / 560
+		local sy = (vp.Y - 24) / 390
+		uiScale.Scale = math.clamp(math.min(sx, sy, 1), 0.55, 1)
+	end
+	refreshScale()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
+	end
+	main.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+	main.BorderSizePixel = 0
+	main.Active = true
+	main.Draggable = true
+	main.Parent = gui
+	Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+	local mainStroke = Instance.new("UIStroke")
+	mainStroke.Color = Color3.fromRGB(85, 145, 255)
+	mainStroke.Thickness = 1.5
+	mainStroke.Transparency = 0.35
+	mainStroke.Parent = main
+
+	-- Topbar
+	local topbar = Instance.new("Frame")
+	topbar.Size = UDim2.new(1, 0, 0, 44)
+	topbar.BackgroundColor3 = Color3.fromRGB(20, 23, 32)
+	topbar.BorderSizePixel = 0
+	topbar.Parent = main
+	Instance.new("UICorner", topbar).CornerRadius = UDim.new(0, 12)
+
+	local hubTitle = Instance.new("TextLabel")
+	hubTitle.Size = UDim2.new(1, -130, 1, 0)
+	hubTitle.Position = UDim2.fromOffset(16, 0)
+	hubTitle.BackgroundTransparency = 1
+	hubTitle.Text = "Gen hub"
+	hubTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
+	hubTitle.Font = Enum.Font.GothamBlack
+	hubTitle.TextSize = 18
+	hubTitle.TextXAlignment = Enum.TextXAlignment.Left
+	hubTitle.Parent = topbar
+
+	local badge = Instance.new("TextLabel")
+	badge.Size = UDim2.fromOffset(82, 22)
+	badge.Position = UDim2.new(1, -124, 0.5, -11)
+	badge.BackgroundColor3 = Color3.fromRGB(45, 90, 190)
+	badge.Text = "VBL SUITE"
+	badge.TextColor3 = Color3.new(1, 1, 1)
+	badge.Font = Enum.Font.GothamBold
+	badge.TextSize = 10
+	badge.Parent = topbar
+	Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
+
+	local minBtn = Instance.new("TextButton")
+	minBtn.Size = UDim2.fromOffset(28, 28)
+	minBtn.Position = UDim2.new(1, -36, 0.5, -14)
+	minBtn.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+	minBtn.Text = "-"
+	minBtn.TextColor3 = Color3.new(1, 1, 1)
+	minBtn.Font = Enum.Font.GothamBold
+	minBtn.TextSize = 16
+	minBtn.Parent = topbar
+	Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+	-- Sidebar
+	local sidebar = Instance.new("Frame")
+	sidebar.Size = UDim2.fromOffset(145, 334)
+	sidebar.Position = UDim2.fromOffset(10, 50)
+	sidebar.BackgroundColor3 = Color3.fromRGB(18, 21, 29)
+	sidebar.BorderSizePixel = 0
+	sidebar.Parent = main
+	Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 10)
+
+	local sideLayout = Instance.new("UIListLayout")
+	sideLayout.Padding = UDim.new(0, 6)
+	sideLayout.Parent = sidebar
+
+	local sidePad = Instance.new("UIPadding")
+	sidePad.PaddingTop = UDim.new(0, 10)
+	sidePad.PaddingLeft = UDim.new(0, 8)
+	sidePad.PaddingRight = UDim.new(0, 8)
+	sidePad.Parent = sidebar
+
+	-- Content area
+	local content = Instance.new("Frame")
+	content.Size = UDim2.new(1, -172, 1, -60)
+	content.Position = UDim2.fromOffset(162, 50)
+	content.BackgroundColor3 = Color3.fromRGB(18, 21, 29)
+	content.BorderSizePixel = 0
+	content.Parent = main
+	Instance.new("UICorner", content).CornerRadius = UDim.new(0, 10)
+
+	local pages = {}
+	local tabBtns = {}
+
+	local function createPage(name)
+		local p = Instance.new("ScrollingFrame")
+		p.Name = name
+		p.Size = UDim2.new(1, -16, 1, -16)
+		p.Position = UDim2.fromOffset(8, 8)
+		p.BackgroundTransparency = 1
+		p.ScrollBarThickness = 4
+		p.CanvasSize = UDim2.new(0, 0, 0, 360)
+		p.Visible = false
+		p.Parent = content
+		pages[name] = p
+		return p
+	end
+
+	local function createTabBtn(name, label)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, 0, 0, 38)
+		b.BackgroundColor3 = Color3.fromRGB(28, 33, 45)
+		b.Text = label
+		b.TextColor3 = Color3.fromRGB(195, 208, 228)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 12
+		b.Parent = sidebar
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+		tabBtns[name] = b
+		b.MouseButton1Click:Connect(function()
+			for k, pg in pairs(pages) do pg.Visible = (k == name) end
+			for k, tb in pairs(tabBtns) do
+				tb.BackgroundColor3 = (k == name) and Color3.fromRGB(58, 115, 220) or Color3.fromRGB(28, 33, 45)
+				tb.TextColor3 = (k == name) and Color3.new(1, 1, 1) or Color3.fromRGB(195, 208, 228)
+			end
+		end)
+	end
+
+	local pageCharacter = createPage("Character")
+	local pageGame = createPage("Game")
+	local pageSpin = createPage("Spin")
+
+	-- Aliases so existing feature code mounts cleanly inside the 3 tabs
+	local pageDesync = pageCharacter
+	local pageTSH    = pageCharacter
+	local pageVBL    = pageCharacter
+	local pageHitbox = pageGame
+	local pageServer = pageGame
+	local pageSpins  = pageSpin
+	local pageLoader = pageGame
+
+	-- Make each tab scrollable with generous canvas height
+	pageCharacter.CanvasSize = UDim2.new(0, 0, 0, 720)
+	pageGame.CanvasSize      = UDim2.new(0, 0, 0, 620)
+	pageSpin.CanvasSize      = UDim2.new(0, 0, 0, 520)
+
+	-- Vertical auto-layout inside each tab (prevents overlapping sections)
+	for _, pg in ipairs({pageCharacter, pageGame, pageSpin}) do
+		local lay = Instance.new("UIListLayout")
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Padding = UDim.new(0, 8)
+		lay.Parent = pg
+	end
+
+	local function makeSectionHeader(parent, text, order)
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, 0, 0, 26)
+		lbl.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
+		lbl.Text = "  " .. text
+		lbl.TextColor3 = Color3.fromRGB(130, 200, 255)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.LayoutOrder = order
+		lbl.Parent = parent
+		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+		return lbl
+	end
+
+	createTabBtn("Character", "Character")
+	createTabBtn("Game",      "Game")
+	createTabBtn("Spin",      "Spin")
+
+	pages["Character"].Visible = true
+	tabBtns["Character"].BackgroundColor3 = Color3.fromRGB(58, 115, 220)
+	tabBtns["Character"].TextColor3 = Color3.new(1, 1, 1)
+
+	-- CHARACTER TAB: Desync / FFlags, Serve, TSH Freeze, Speed/Jump, Dir Jump
+	makeSectionHeader(pageCharacter, "CHARACTER  —  Desync / FFlags  |  Serve  |  TSH  |  Movement", 1)
+	do
+		local charPanel = Instance.new("Frame")
+		charPanel.Size = UDim2.new(1, 0, 0, 126)
+		charPanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+		charPanel.LayoutOrder = 2
+		charPanel.Parent = pageCharacter
+		Instance.new("UICorner", charPanel).CornerRadius = UDim.new(0, 8)
+
+		local boostBtn = makeToggle(charPanel, 8, "Speed/Jump", BOOST_ACTIVE, function(s)
+			BOOST_ACTIVE = s
+			if s then applyBoosts() end
+		end)
+		boostBtn.Position = UDim2.new(0, 8, 0, 8)
+		boostBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local dirJumpBtn = makeToggle(charPanel, 8, "Dir Jump", DIR_JUMP_ENABLED, function(s)
+			DIR_JUMP_ENABLED = s
+		end)
+		dirJumpBtn.Position = UDim2.new(0.52, -2, 0, 8)
+		dirJumpBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local serveBtn = makeToggle(charPanel, 50, "Max Serve", MAX_SERVE_ENABLED, function(s)
+			MAX_SERVE_ENABLED = s
+		end)
+		serveBtn.Position = UDim2.new(0, 8, 0, 50)
+		serveBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local tshBtn = Instance.new("TextButton")
+		tshBtn.Size = UDim2.new(0.48, -6, 0, 34)
+		tshBtn.Position = UDim2.new(0.52, -2, 0, 50)
+		tshBtn.BackgroundColor3 = Color3.fromRGB(165, 115, 35)
+		tshBtn.Text = "TSH Freeze (F)"
+		tshBtn.TextColor3 = Color3.new(1, 1, 1)
+		tshBtn.Font = Enum.Font.GothamBold
+		tshBtn.TextSize = 12
+		tshBtn.Parent = charPanel
+		Instance.new("UICorner", tshBtn).CornerRadius = UDim.new(0, 7)
+		tshBtn.MouseButton1Click:Connect(function()
+			startFreeze()
+		end)
+
+		local charInfo = Instance.new("TextLabel")
+		charInfo.Size = UDim2.new(1, -16, 0, 28)
+		charInfo.Position = UDim2.fromOffset(8, 90)
+		charInfo.BackgroundTransparency = 1
+		charInfo.TextXAlignment = Enum.TextXAlignment.Left
+		charInfo.TextColor3 = Color3.fromRGB(175, 198, 226)
+		charInfo.Font = Enum.Font.Gotham
+		charInfo.TextSize = 11
+		charInfo.Text = string.format("Space = Dir Jump (F=%d Up=%d)  |  F = TSH Freeze  |  X = FFlag Profile", DIR_JUMP_FORCE, DIR_JUMP_UP)
+		charInfo.Parent = charPanel
+	end
+
+	-- GAME TAB: Hitbox, Ball ESP, Anti-AFK, Rejoin, Copy JobId, Unload
+	makeSectionHeader(pageGame, "GAME  —  Hitbox  |  ESP  |  Anti-AFK  |  Rejoin & Server", 1)
+	do
+		local gamePanel = Instance.new("Frame")
+		gamePanel.Size = UDim2.new(1, 0, 0, 180)
+		gamePanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+		gamePanel.LayoutOrder = 2
+		gamePanel.Parent = pageGame
+		Instance.new("UICorner", gamePanel).CornerRadius = UDim.new(0, 8)
+
+		local espBtn = makeToggle(gamePanel, 8, "Ball ESP", BALL_ESP_ENABLED, function(s)
+			BALL_ESP_ENABLED = s
+			if not s then clearBallESP() end
+		end)
+		espBtn.Position = UDim2.new(0, 8, 0, 8)
+		espBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local afkBtn = makeToggle(gamePanel, 8, "Anti-AFK", ANTI_AFK_ENABLED, function(s)
+			ANTI_AFK_ENABLED = s
+		end)
+		afkBtn.Position = UDim2.new(0.52, -2, 0, 8)
+		afkBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local mobLockBtn = makeToggle(gamePanel, 50, "Lock GEN Btn", MOBILE_LOCKED, function(s)
+			MOBILE_LOCKED = s
+		end)
+		mobLockBtn.Position = UDim2.new(0, 8, 0, 50)
+		mobLockBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local rejoinBtn = Instance.new("TextButton")
+		rejoinBtn.Size = UDim2.new(0.48, -6, 0, 34)
+		rejoinBtn.Position = UDim2.new(0.52, -2, 0, 50)
+		rejoinBtn.BackgroundColor3 = Color3.fromRGB(55, 95, 175)
+		rejoinBtn.Text = "Rejoin Server"
+		rejoinBtn.TextColor3 = Color3.new(1, 1, 1)
+		rejoinBtn.Font = Enum.Font.GothamBold
+		rejoinBtn.TextSize = 12
+		rejoinBtn.Parent = gamePanel
+		Instance.new("UICorner", rejoinBtn).CornerRadius = UDim.new(0, 7)
+
+		local copyJobBtn = Instance.new("TextButton")
+		copyJobBtn.Size = UDim2.new(0.48, -6, 0, 34)
+		copyJobBtn.Position = UDim2.new(0, 8, 0, 92)
+		copyJobBtn.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
+		copyJobBtn.Text = "Copy JobId"
+		copyJobBtn.TextColor3 = Color3.new(1, 1, 1)
+		copyJobBtn.Font = Enum.Font.GothamBold
+		copyJobBtn.TextSize = 12
+		copyJobBtn.Parent = gamePanel
+		Instance.new("UICorner", copyJobBtn).CornerRadius = UDim.new(0, 7)
+
+		local unloadBtn = Instance.new("TextButton")
+		unloadBtn.Size = UDim2.new(0.48, -6, 0, 34)
+		unloadBtn.Position = UDim2.new(0.52, -2, 0, 92)
+		unloadBtn.BackgroundColor3 = Color3.fromRGB(135, 42, 52)
+		unloadBtn.Text = "Unload Hub"
+		unloadBtn.TextColor3 = Color3.new(1, 1, 1)
+		unloadBtn.Font = Enum.Font.GothamBold
+		unloadBtn.TextSize = 12
+		unloadBtn.Parent = gamePanel
+		Instance.new("UICorner", unloadBtn).CornerRadius = UDim.new(0, 7)
+
+		local jobLbl = Instance.new("TextLabel")
+		jobLbl.Size = UDim2.new(1, -16, 0, 38)
+		jobLbl.Position = UDim2.fromOffset(8, 134)
+		jobLbl.BackgroundTransparency = 1
+		jobLbl.TextWrapped = true
+		jobLbl.TextXAlignment = Enum.TextXAlignment.Left
+		jobLbl.TextColor3 = Color3.fromRGB(185, 205, 228)
+		jobLbl.Font = Enum.Font.Gotham
+		jobLbl.TextSize = 11
+		jobLbl.Text = "JobId: " .. tostring(game.JobId)
+		jobLbl.Parent = gamePanel
+
+		rejoinBtn.MouseButton1Click:Connect(function()
+			pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
+		end)
+		copyJobBtn.MouseButton1Click:Connect(function()
+			if setclipboard then
+				pcall(setclipboard, tostring(game.JobId))
+				jobLbl.Text = "Copied JobId: " .. tostring(game.JobId)
+			else
+				jobLbl.Text = "Clipboard N/A | JobId: " .. tostring(game.JobId)
+			end
+		end)
+		unloadBtn.MouseButton1Click:Connect(function()
+			styleAuto = false
+			abilityAuto = false
+			HB_ENABLED = false
+			FFLAG_DESYNC_ENABLED = false
+			BOOST_ACTIVE = false
+			DIR_JUMP_ENABLED = false
+			stopFreeze("UNLOADED")
+			restoreBalls()
+			restoreFastFlags()
+			clearBallESP()
+			gui:Destroy()
+		end)
+	end
+
+	-- SPIN TAB: Auto Spinning (Styles & Abilities)
+	makeSectionHeader(pageSpin, "SPIN  —  Auto Spinning (Styles & Abilities)", 1)
+	do
+		local spinPanel = Instance.new("Frame")
+		spinPanel.Size = UDim2.new(1, 0, 0, 210)
+		spinPanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+		spinPanel.LayoutOrder = 2
+		spinPanel.Parent = pageSpin
+		Instance.new("UICorner", spinPanel).CornerRadius = UDim.new(0, 8)
+
+		local styleTargetsBox = Instance.new("TextBox")
+		styleTargetsBox.Size = UDim2.new(1, -16, 0, 28)
+		styleTargetsBox.Position = UDim2.fromOffset(8, 10)
+		styleTargetsBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+		styleTargetsBox.Text = table.concat(TARGET_STYLES, ", ")
+		styleTargetsBox.PlaceholderText = "Target styles (comma separated)"
+		styleTargetsBox.TextColor3 = Color3.new(1, 1, 1)
+		styleTargetsBox.Font = Enum.Font.Gotham
+		styleTargetsBox.TextSize = 11
+		styleTargetsBox.ClearTextOnFocus = false
+		styleTargetsBox.Parent = spinPanel
+		Instance.new("UICorner", styleTargetsBox).CornerRadius = UDim.new(0, 6)
+
+		styleTargetsBox.FocusLost:Connect(function()
+			local parsed = {}
+			for part in string.gmatch(styleTargetsBox.Text, "[^,]+") do
+				local trimmed = part:match("^%s*(.-)%s*$")
+				if trimmed ~= "" then table.insert(parsed, trimmed) end
+			end
+			if #parsed > 0 then TARGET_STYLES = parsed end
+		end)
+
+		local abilityTargetsBox = Instance.new("TextBox")
+		abilityTargetsBox.Size = UDim2.new(1, -16, 0, 28)
+		abilityTargetsBox.Position = UDim2.fromOffset(8, 46)
+		abilityTargetsBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+		abilityTargetsBox.Text = table.concat(TARGET_ABILITIES, ", ")
+		abilityTargetsBox.PlaceholderText = "Target abilities (comma separated)"
+		abilityTargetsBox.TextColor3 = Color3.new(1, 1, 1)
+		abilityTargetsBox.Font = Enum.Font.Gotham
+		abilityTargetsBox.TextSize = 11
+		abilityTargetsBox.ClearTextOnFocus = false
+		abilityTargetsBox.Parent = spinPanel
+		Instance.new("UICorner", abilityTargetsBox).CornerRadius = UDim.new(0, 6)
+
+		abilityTargetsBox.FocusLost:Connect(function()
+			local parsed = {}
+			for part in string.gmatch(abilityTargetsBox.Text, "[^,]+") do
+				local trimmed = part:match("^%s*(.-)%s*$")
+				if trimmed ~= "" then table.insert(parsed, trimmed) end
+			end
+			if #parsed > 0 then TARGET_ABILITIES = parsed end
+		end)
+
+		local styleAutoBtn = makeToggle(spinPanel, 84, "Auto Style", styleAuto, function(s)
+			styleAuto = s
+		end)
+		styleAutoBtn.Position = UDim2.new(0, 8, 0, 84)
+		styleAutoBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local abilityAutoBtn = makeToggle(spinPanel, 84, "Auto Ability", abilityAuto, function(s)
+			abilityAuto = s
+		end)
+		abilityAutoBtn.Position = UDim2.new(0.52, -2, 0, 84)
+		abilityAutoBtn.Size = UDim2.new(0.48, -6, 0, 34)
+
+		local spinStatsLbl = Instance.new("TextLabel")
+		spinStatsLbl.Size = UDim2.new(1, -16, 0, 68)
+		spinStatsLbl.Position = UDim2.fromOffset(8, 128)
+		spinStatsLbl.BackgroundTransparency = 1
+		spinStatsLbl.TextWrapped = true
+		spinStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
+		spinStatsLbl.TextColor3 = Color3.fromRGB(185, 210, 240)
+		spinStatsLbl.Font = Enum.Font.Gotham
+		spinStatsLbl.TextSize = 11
+		spinStatsLbl.Text = string.format(
+			"Rolls: Style %d | Ability %d\nLast Hit: Style=%s | Ability=%s\nInterval: %.2fs (editable targets above)",
+			styleRollCount, abilityRollCount, tostring(lastFoundStyle), tostring(lastFoundAbility), styleSpinInterval
+		)
+		spinStatsLbl.Parent = spinPanel
+	end
+
+	-- Minimize toggle
+	local minimized = false
+	minBtn.MouseButton1Click:Connect(function()
+		minimized = not minimized
+		sidebar.Visible = not minimized
+		content.Visible = not minimized
+		main.Size = minimized and UDim2.fromOffset(260, 44) or UDim2.fromOffset(560, 390)
+		minBtn.Text = minimized and "+" or "-"
+	end)
+
+	-- ==========================================
+	-- PAGE 1: BALL HITBOX
+	-- ==========================================
+	local hbTitle = Instance.new("TextLabel")
+	hbTitle.Size = UDim2.new(1, 0, 0, 28)
+	hbTitle.BackgroundTransparency = 1
+	hbTitle.Text = "Ball Hitbox Controller (1-15)"
+	hbTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
+	hbTitle.Font = Enum.Font.GothamBold
+	hbTitle.TextSize = 15
+	hbTitle.TextXAlignment = Enum.TextXAlignment.Left
+	hbTitle.Parent = pageHitbox
+
+	local hbToggle = Instance.new("TextButton")
+	hbToggle.Size = UDim2.new(1, 0, 0, 34)
+	hbToggle.Position = UDim2.fromOffset(0, 34)
+	hbToggle.BackgroundColor3 = Color3.fromRGB(45, 150, 90)
+	hbToggle.Text = "Hitbox Switch: ON"
+	hbToggle.TextColor3 = Color3.new(1, 1, 1)
+	hbToggle.Font = Enum.Font.GothamBold
+	hbToggle.TextSize = 13
+	hbToggle.Parent = pageHitbox
+	Instance.new("UICorner", hbToggle).CornerRadius = UDim.new(0, 7)
+
+	local sizeLbl = Instance.new("TextLabel")
+	sizeLbl.Size = UDim2.new(1, 0, 0, 22)
+	sizeLbl.Position = UDim2.fromOffset(0, 78)
+	sizeLbl.BackgroundTransparency = 1
+	sizeLbl.Text = "Hitbox Size: " .. BALL_SIZE
+	sizeLbl.TextColor3 = Color3.fromRGB(165, 200, 255)
+	sizeLbl.Font = Enum.Font.GothamBold
+	sizeLbl.TextSize = 12
+	sizeLbl.TextXAlignment = Enum.TextXAlignment.Left
+	sizeLbl.Parent = pageHitbox
+
+	local sizeBg = Instance.new("Frame")
+	sizeBg.Size = UDim2.new(1, 0, 0, 14)
+	sizeBg.Position = UDim2.fromOffset(0, 102)
+	sizeBg.BackgroundColor3 = Color3.fromRGB(42, 48, 62)
+	sizeBg.BorderSizePixel = 0
+	sizeBg.Parent = pageHitbox
+	Instance.new("UICorner", sizeBg).CornerRadius = UDim.new(1, 0)
+
+	local sizeFill = Instance.new("Frame")
+	sizeFill.Size = UDim2.new((BALL_SIZE - 1) / 14, 0, 1, 0)
+	sizeFill.BackgroundColor3 = Color3.fromRGB(70, 140, 255)
+	sizeFill.BorderSizePixel = 0
+	sizeFill.Parent = sizeBg
+	Instance.new("UICorner", sizeFill).CornerRadius = UDim.new(1, 0)
+
+	local trLbl = Instance.new("TextLabel")
+	trLbl.Size = UDim2.new(1, 0, 0, 22)
+	trLbl.Position = UDim2.fromOffset(0, 126)
+	trLbl.BackgroundTransparency = 1
+	trLbl.Text = string.format("Transparency: %.2f", HB_TRANSPARENCY)
+	trLbl.TextColor3 = Color3.fromRGB(165, 200, 255)
+	trLbl.Font = Enum.Font.GothamBold
+	trLbl.TextSize = 12
+	trLbl.TextXAlignment = Enum.TextXAlignment.Left
+	trLbl.Parent = pageHitbox
+
+	local trBg = Instance.new("Frame")
+	trBg.Size = UDim2.new(1, 0, 0, 14)
+	trBg.Position = UDim2.fromOffset(0, 150)
+	trBg.BackgroundColor3 = Color3.fromRGB(42, 48, 62)
+	trBg.BorderSizePixel = 0
+	trBg.Parent = pageHitbox
+	Instance.new("UICorner", trBg).CornerRadius = UDim.new(1, 0)
+
+	local trFill = Instance.new("Frame")
+	trFill.Size = UDim2.new(HB_TRANSPARENCY / 0.95, 0, 1, 0)
+	trFill.BackgroundColor3 = Color3.fromRGB(120, 195, 255)
+	trFill.BorderSizePixel = 0
+	trFill.Parent = trBg
+	Instance.new("UICorner", trFill).CornerRadius = UDim.new(1, 0)
+
+	local colLbl = Instance.new("TextLabel")
+	colLbl.Size = UDim2.new(1, 0, 0, 22)
+	colLbl.Position = UDim2.fromOffset(0, 174)
+	colLbl.BackgroundTransparency = 1
+	colLbl.Text = "Hitbox Color: " .. HB_COLORS[HB_COLOR_INDEX].Name
+	colLbl.TextColor3 = Color3.fromRGB(225, 235, 248)
+	colLbl.Font = Enum.Font.GothamBold
+	colLbl.TextSize = 12
+	colLbl.TextXAlignment = Enum.TextXAlignment.Left
+	colLbl.Parent = pageHitbox
+
+	local swRow = Instance.new("Frame")
+	swRow.Size = UDim2.new(1, 0, 0, 36)
+	swRow.Position = UDim2.fromOffset(0, 198)
+	swRow.BackgroundTransparency = 1
+	swRow.Parent = pageHitbox
+
+	local swLayout = Instance.new("UIListLayout")
+	swLayout.FillDirection = Enum.FillDirection.Horizontal
+	swLayout.Padding = UDim.new(0, 8)
+	swLayout.Parent = swRow
+
+	local swBtns = {}
+	local function syncHBColors()
+		colLbl.Text = "Hitbox Color: " .. HB_COLORS[HB_COLOR_INDEX].Name
+		for i, b in ipairs(swBtns) do
+			local st = b:FindFirstChildOfClass("UIStroke")
+			if st then st.Thickness = (i == HB_COLOR_INDEX) and 2.5 or 0 end
+		end
+	end
+
+	for i, entry in ipairs(HB_COLORS) do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(36, 34)
+		b.BackgroundColor3 = entry.Color
+		b.Text = ""
+		b.Parent = swRow
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.new(1, 1, 1)
+		st.Thickness = (i == HB_COLOR_INDEX) and 2.5 or 0
+		st.Parent = b
+		swBtns[i] = b
+		b.MouseButton1Click:Connect(function()
+			HB_COLOR_INDEX = i
+			syncHBColors()
+		end)
+	end
+
+	local function bindSlider(bg, fill, onValue)
+		local dragging = false
+		local function updateFromX(x)
+			local rel = math.clamp((x - bg.AbsolutePosition.X) / math.max(bg.AbsoluteSize.X, 1), 0, 1)
+			fill.Size = UDim2.new(rel, 0, 1, 0)
+			onValue(rel)
+		end
+		bg.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				updateFromX(input.Position.X)
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				updateFromX(input.Position.X)
+			end
+		end)
+		UserInputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+	end
+	bindSlider(sizeBg, sizeFill, function(rel)
+		BALL_SIZE = math.clamp(math.floor(1 + rel * 14 + 0.5), 1, 15)
+		sizeLbl.Text = "Hitbox Size: " .. BALL_SIZE
+	end)
+	bindSlider(trBg, trFill, function(rel)
+		HB_TRANSPARENCY = math.clamp(rel * 0.95, 0, 0.95)
+		trLbl.Text = string.format("Transparency: %.2f", HB_TRANSPARENCY)
+	end)
+
+	local hbReset = Instance.new("TextButton")
+	hbReset.Size = UDim2.new(1, 0, 0, 32)
+	hbReset.Position = UDim2.fromOffset(0, 246)
+	hbReset.BackgroundColor3 = Color3.fromRGB(125, 48, 55)
+	hbReset.Text = "Reset Ball Hitbox"
+	hbReset.TextColor3 = Color3.new(1, 1, 1)
+	hbReset.Font = Enum.Font.GothamBold
+	hbReset.TextSize = 12
+	hbReset.Parent = pageHitbox
+	Instance.new("UICorner", hbReset).CornerRadius = UDim.new(0, 7)
+
+	hbToggle.MouseButton1Click:Connect(function()
+		HB_ENABLED = not HB_ENABLED
+		hbToggle.Text = HB_ENABLED and "Hitbox Switch: ON" or "Hitbox Switch: OFF"
+		hbToggle.BackgroundColor3 = HB_ENABLED and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(115, 48, 55)
+		if not HB_ENABLED then restoreBalls() end
+	end)
+
+	hbReset.MouseButton1Click:Connect(function()
+		HB_ENABLED = false
+		hbToggle.Text = "Hitbox Switch: OFF"
+		hbToggle.BackgroundColor3 = Color3.fromRGB(115, 48, 55)
+		restoreBalls()
+	end)
+
+	-- ==========================================
+	-- PAGE 2: REAL FFLAG CONTROLLER
+	-- ==========================================
+	local dTitle = Instance.new("TextLabel")
+	dTitle.Size = UDim2.new(1, 0, 0, 28)
+	dTitle.BackgroundTransparency = 1
+	dTitle.Text = "Real FastFlag Controller"
+	dTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
+	dTitle.Font = Enum.Font.GothamBold
+	dTitle.TextSize = 15
+	dTitle.TextXAlignment = Enum.TextXAlignment.Left
+	dTitle.Parent = pageDesync
+
+	local dToggle = Instance.new("TextButton")
+	dToggle.Size = UDim2.new(1, 0, 0, 36)
+	dToggle.Position = UDim2.fromOffset(0, 34)
+	dToggle.BackgroundColor3 = Color3.fromRGB(120, 45, 55)
+	dToggle.Text = "FFlag Profile: OFF (Hotkey: X)"
+	dToggle.TextColor3 = Color3.new(1, 1, 1)
+	dToggle.Font = Enum.Font.GothamBold
+	dToggle.TextSize = 13
+	dToggle.Parent = pageDesync
+	Instance.new("UICorner", dToggle).CornerRadius = UDim.new(0, 7)
+
+	local dPresets = { "Balanced", "LowRate", "HighFPS", "NetSafe" }
+	local dPresetIdx = 1
+	local dModeBtn = Instance.new("TextButton")
+	dModeBtn.Size = UDim2.new(1, 0, 0, 34)
+	dModeBtn.Position = UDim2.fromOffset(0, 78)
+	dModeBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 60)
+	dModeBtn.Text = "Preset: " .. FFLAG_PRESET
+	dModeBtn.TextColor3 = Color3.fromRGB(175, 215, 255)
+	dModeBtn.Font = Enum.Font.GothamBold
+	dModeBtn.TextSize = 12
+	dModeBtn.Parent = pageDesync
+	Instance.new("UICorner", dModeBtn).CornerRadius = UDim.new(0, 7)
+
+	local ffApply = Instance.new("TextButton")
+	ffApply.Size = UDim2.new(0.49, -4, 0, 34)
+	ffApply.Position = UDim2.fromOffset(0, 122)
+	ffApply.BackgroundColor3 = Color3.fromRGB(55, 95, 175)
+	ffApply.Text = "Apply FastFlags"
+	ffApply.TextColor3 = Color3.new(1, 1, 1)
+	ffApply.Font = Enum.Font.GothamBold
+	ffApply.TextSize = 12
+	ffApply.Parent = pageDesync
+	Instance.new("UICorner", ffApply).CornerRadius = UDim.new(0, 7)
+
+	local ffRestore = Instance.new("TextButton")
+	ffRestore.Size = UDim2.new(0.49, -4, 0, 34)
+	ffRestore.Position = UDim2.new(0.51, 4, 0, 122)
+	ffRestore.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
+	ffRestore.Text = "Restore FFlags"
+	ffRestore.TextColor3 = Color3.new(1, 1, 1)
+	ffRestore.Font = Enum.Font.GothamBold
+	ffRestore.TextSize = 12
+	ffRestore.Parent = pageDesync
+	Instance.new("UICorner", ffRestore).CornerRadius = UDim.new(0, 7)
+
+	local dStatus = Instance.new("TextLabel")
+	dStatus.Size = UDim2.new(1, 0, 0, 84)
+	dStatus.Position = UDim2.fromOffset(0, 168)
+	dStatus.BackgroundTransparency = 1
+	dStatus.Text = getFFlagSetter()
+		and "Executor FFlag API: AVAILABLE (no HRP spin)"
+		or "Executor FFlag API: UNAVAILABLE in this client"
+	dStatus.TextColor3 = Color3.fromRGB(175, 192, 214)
+	dStatus.Font = Enum.Font.Gotham
+	dStatus.TextSize = 12
+	dStatus.TextWrapped = true
+	dStatus.TextXAlignment = Enum.TextXAlignment.Left
+	dStatus.Parent = pageDesync
+
+	local function syncDesync()
+		if FFLAG_DESYNC_ENABLED then
+			dToggle.Text = "FFlag Profile: ON (Hotkey: X)"
+			dToggle.BackgroundColor3 = Color3.fromRGB(45, 155, 95)
+			local applied, failed = applyFastFlags(FFLAG_PRESET)
+			dStatus.Text = string.format("[%s] Applied: %d | Blocked/Failed: %d", FFLAG_PRESET, applied, failed)
+		else
+			dToggle.Text = "FFlag Profile: OFF (Hotkey: X)"
+			dToggle.BackgroundColor3 = Color3.fromRGB(120, 45, 55)
+			local restored = restoreFastFlags()
+			dStatus.Text = string.format("Restored %d saved FFlags", restored)
+		end
+	end
+
+	dToggle.MouseButton1Click:Connect(function()
+		FFLAG_DESYNC_ENABLED = not FFLAG_DESYNC_ENABLED
+		syncDesync()
+	end)
+
+	dModeBtn.MouseButton1Click:Connect(function()
+		dPresetIdx = (dPresetIdx % #dPresets) + 1
+		FFLAG_PRESET = dPresets[dPresetIdx]
+		dModeBtn.Text = "Preset: " .. FFLAG_PRESET
+	end)
+
+	ffApply.MouseButton1Click:Connect(function()
+		local applied, failed = applyFastFlags(FFLAG_PRESET)
+		dStatus.Text = string.format("[%s] Applied: %d | Blocked/Failed: %d", FFLAG_PRESET, applied, failed)
+	end)
+
+	ffRestore.MouseButton1Click:Connect(function()
+		local restored = restoreFastFlags()
+		dStatus.Text = string.format("Restored %d saved FFlags", restored)
+	end)
+
+
+	-- Draggable Mobile Toggle Button (v12)
+	local mobileBtn = Instance.new("TextButton")
+	mobileBtn.Name = "MobileToggleBtn"
+	mobileBtn.Size = UDim2.fromOffset(56, 56)
+	mobileBtn.Position = UDim2.new(0, 18, 0.5, -28)
+	mobileBtn.BackgroundColor3 = Color3.fromRGB(45, 90, 190)
+	mobileBtn.Text = "GEN"
+	mobileBtn.TextColor3 = Color3.new(1, 1, 1)
+	mobileBtn.Font = Enum.Font.GothamBlack
+	mobileBtn.TextSize = 13
+	mobileBtn.ZIndex = 200
+	mobileBtn.Visible = true
+	mobileBtn.Active = true
+	mobileBtn.Parent = gui
+	Instance.new("UICorner", mobileBtn).CornerRadius = UDim.new(1, 0)
+
+	local mobileStroke = Instance.new("UIStroke")
+	mobileStroke.Color = Color3.fromRGB(140, 195, 255)
+	mobileStroke.Thickness = 2
+	mobileStroke.Parent = mobileBtn
+
+	do
+		local dragging, dragStart, startPos, moved = false, nil, nil, false
+		mobileBtn.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = not MOBILE_LOCKED
+				moved = false
+				dragStart = input.Position
+				startPos = mobileBtn.Position
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 8 then moved = true end
+				mobileBtn.Position = UDim2.new(
+					startPos.X.Scale, startPos.X.Offset + delta.X,
+					startPos.Y.Scale, startPos.Y.Offset + delta.Y
+				)
+			end
+		end)
+		UserInputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				if dragging and not moved then
+					main.Visible = not main.Visible
+				end
+				dragging = false
+			end
+		end)
+	end
+
+	local lastDesyncRun = 0
+	local lastAfkTick = 0
+
+	LocalPlayer.Idled:Connect(function()
+		if not ANTI_AFK_ENABLED then return end
+		pcall(function()
+			local vu = game:GetService("VirtualUser")
+			vu:CaptureController()
+			vu:ClickButton2(Vector2.new())
+		end)
+	end)
+
+	local lastScanTick = 0
+	RunService.Heartbeat:Connect(function(dt)
+		local now = os.clock()
+
+		if now - lastScanTick >= 0.35 then
+			lastScanTick = now
+			if HB_ENABLED then
+				pcall(updateBalls)
+			end
+			pcall(runVBLAssists, now)
+		end
+
+		if BOOST_ACTIVE and not CHARGING then
+			pcall(applyBoosts)
+		end
+
+		if ANTI_AFK_ENABLED and (now - lastAfkTick >= 240) then
+			lastAfkTick = now
+			pcall(function()
+				local vu = game:GetService("VirtualUser")
+				vu:CaptureController()
+				vu:ClickButton2(Vector2.new())
+			end)
+		end
+	end)
+
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then return end
+		if input.KeyCode == Enum.KeyCode.RightShift then
+			main.Visible = not main.Visible
+		elseif input.KeyCode == Enum.KeyCode.Space and DIR_JUMP_ENABLED and not CHARGING then
+			local now = os.clock()
+			if now - lastDirJumpTick >= DIR_JUMP_COOLDOWN then
+				local char, hum, hrp = getCharacterParts()
+				local cam = workspace.CurrentCamera
+				if char and hum and hrp and cam then
+					local state = hum:GetState()
+					if state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed then
+						lastDirJumpTick = now
+						local look = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+						if look.Magnitude > 0.01 then
+							local dir = look.Unit
+							hrp.AssemblyLinearVelocity = Vector3.new(
+								dir.X * DIR_JUMP_FORCE,
+								math.max(hrp.AssemblyLinearVelocity.Y, DIR_JUMP_UP),
+								dir.Z * DIR_JUMP_FORCE
+							)
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	LocalPlayer.CharacterAdded:Connect(function()
+		task.wait(0.25)
+		if BOOST_ACTIVE then
+			pcall(applyBoosts)
+		end
+		if FFLAG_DESYNC_ENABLED then
+			pcall(applyFastFlags, FFLAG_PRESET)
+		end
+	end)
+end
+
 local function runHub()
 	if unlocked then return end
 	unlocked = true
 	status.Text = "Valid key. Loading Gen hub..."
 	status.TextColor3 = Color3.fromRGB(80, 220, 130)
 	task.wait(0.15)
-	keyGui:Destroy()
-	local ok, err = pcall(function()
-		local body = game:HttpGet(SCRIPT_URL)
+	if keyGui and keyGui.Parent then keyGui:Destroy() end
+
+	local remoteOk, remoteErr = pcall(function()
+		local body = game:HttpGet(HUB_URL)
 		if type(body) ~= "string" or #body < 50 then
 			error("Empty remote body")
 		end
-		local fn = loadstring(body)
+		if body:find("GenHubKeyUI", 1, true) then
+			error("Remote URL points to keyed loader (recursion blocked)")
+		end
+		local fn, lerr = loadstring(body)
 		if type(fn) ~= "function" then
-			error("loadstring failed")
+			error("loadstring failed: " .. tostring(lerr))
 		end
 		fn()
 	end)
-	if not ok then
-		warn("GenHub remote load failed, running local fallback:", err)
-		local Players = game:GetService("Players")
-		local RunService = game:GetService("RunService")
-		local UserInputService = game:GetService("UserInputService")
-		local CoreGui = game:GetService("CoreGui")
-		local ReplicatedStorage = game:GetService("ReplicatedStorage")
-		local TeleportService = game:GetService("TeleportService")
-		local LocalPlayer = Players.LocalPlayer
-		local function resolveParentGui()
-	local ok, res = pcall(function()
-		if typeof(gethui) == "function" then
-			return gethui()
+
+	if not remoteOk then
+		warn("GenHub remote load failed, starting bundled hub:", remoteErr)
+		local okLocal, localErr = pcall(startLocalHub)
+		if not okLocal then
+			warn("GenHub local hub failed:", localErr)
 		end
-		return nil
-	end)
-	if ok and res then return res end
-	local okCore, coreRes = pcall(function()
-		return game:GetService("CoreGui")
-	end)
-	if okCore and coreRes then
-		local testOk = pcall(function()
-			local f = Instance.new("Folder")
-			f.Parent = coreRes
-			f:Destroy()
-		end)
-		if testOk then return coreRes end
-	end
-	local lp = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
-	return lp:WaitForChild("PlayerGui")
-end
-local parentGui = resolveParentGui()
-
-		-- Cleanup previous Gen hub
-		local old = parentGui:FindFirstChild("GenHubUI")
-		if old then old:Destroy() end
-
-		-- ==========================================
-		-- SHARED STATE
-		-- ==========================================
-		-- 1. Ball Hitbox
-		local HB_ENABLED = true
-		local BALL_SIZE = 8
-		local HB_TRANSPARENCY = 0.5
-		local HB_COLOR_INDEX = 1
-		local HB_COLORS = {
-			{ Name = "Blue",   Color = Color3.fromRGB(70, 140, 255) },
-			{ Name = "Red",    Color = Color3.fromRGB(255, 75, 75) },
-			{ Name = "Green",  Color = Color3.fromRGB(60, 210, 120) },
-			{ Name = "Yellow", Color = Color3.fromRGB(255, 210, 60) },
-			{ Name = "Purple", Color = Color3.fromRGB(175, 95, 255) },
-			{ Name = "White",  Color = Color3.fromRGB(240, 245, 255) },
-		}
-		local HB_ORIGINALS = {}
-		local HB_BOXES = {}
-
-		-- 2. Real FFlag Controller (no HRP/character spin spoof)
-		local FFLAG_DESYNC_ENABLED = false
-		local FFLAG_PRESET = "Balanced" -- "Balanced", "LowRate", "HighFPS"
-		local savedFlagValues = {}
-		local FFLAG_PRESETS = {
-			Balanced = {
-				{"DFIntTaskSchedulerTargetFps", 120},
-				{"DFIntS2PhysicsSenderRate", 30},
-				{"DFIntPhysicsSenderMaxBandwidthBps", 20000},
-				{"DFIntMaxFrameBufferSize", 4},
-			},
-			LowRate = {
-				{"DFIntS2PhysicsSenderRate", 15},
-				{"DFIntPhysicsSenderMaxBandwidthBps", 10000},
-				{"DFIntMaxFrameBufferSize", 6},
-			},
-			HighFPS = {
-				{"DFIntTaskSchedulerTargetFps", 240},
-				{"FFlagDebugForceFutureIsBrightPhase3", false},
-				{"DFIntDebugFRMQualityLevelOverride", 1},
-			},
-			NetSafe = {
-				{"DFIntS2PhysicsSenderRate", 60},
-				{"DFIntPhysicsSenderMaxBandwidthBps", 50000},
-				{"DFIntMaxFrameBufferSize", 2},
-			},
-		}
-
-		-- Max Serve (VBL)
-		local MAX_SERVE_ENABLED = false
-		local MAX_SERVE_POWER = 100 -- % (1-100)
-		local MAX_SERVE_UP_FORCE = 72
-		local MAX_SERVE_FWD_FORCE = 115
-		local MAX_SERVE_AUTO_AIM = true
-		local MAX_SERVE_COOLDOWN = 0.35
-		local lastServeTick = 0
-
-		-- Style / Ability Spin Config (Knit RF.Roll)
-		local TARGET_STYLES = {"sanju", "Timeskip Kyamo", "Timeskip Hinto"}
-		local TARGET_ABILITIES = {"Extra Touch", "Magnetic Pull", "Shield Breaker"}
-		local SPIN_MIN_INTERVAL = 0.55
-		local SPIN_MAX_INTERVAL = 3.0
-		local styleSpinInterval = SPIN_MIN_INTERVAL
-		local styleAuto = false
-		local styleRunId = 0
-		local styleRolling = false
-		local styleRollCount = 0
-		local abilitySpinInterval = SPIN_MIN_INTERVAL
-		local abilityAuto = false
-		local abilityRunId = 0
-		local abilityRolling = false
-		local abilityRollCount = 0
-		local lastFoundStyle = "None"
-		local lastFoundAbility = "None"
-
-		-- Directional Jump (Camera Auto-Shift)
-		local DIR_JUMP_ENABLED = false
-		local DIR_JUMP_FORCE = 52
-		local DIR_JUMP_UP = 56
-		local DIR_JUMP_COOLDOWN = 0.25
-		local lastDirJumpTick = 0
-
-		-- Mobile button lock state
-		local MOBILE_LOCKED = false
-
-		-- VBL Extra Features (Auto Bump, Auto Spike, Auto Block, Jump/Speed Boost, Ball ESP, Anti-AFK)
-		local BALL_ESP_ENABLED = true
-		local ANTI_AFK_ENABLED = true
-		local JUMP_BOOST = 50 -- default 50
-		local SPEED_BOOST = 16 -- default 16
-		local BOOST_ACTIVE = false
-		local espGui = nil
-
-		-- 3. TSH Charge Freeze
-		local CHARGE = 0
-		local CHARGING = false
-		local HOLD_DURATION = 1.6
-		local LOCK_ROTATION = true
-		local SHOW_MARKER = true
-		local AUTO_RELEASE_AT_100 = false
-		local anchorCF = nil
-		local anchorPart = nil
-		local freezeTask = nil
-		local savedStates = {}
-
-		-- ==========================================
-		-- MODULE 1: BALL HITBOX LOGIC
-		-- ==========================================
-		local function isBall(obj)
-			if not obj:IsA("BasePart") then return false end
-			local n = obj.Name:lower()
-			return n:find("ball", 1, true) ~= nil or n:find("volleyball", 1, true) ~= nil
-		end
-
-		local function ensureBox(part, color, transp)
-			local box = HB_BOXES[part]
-			if not box or not box.Parent then
-				box = Instance.new("SelectionBox")
-				box.Name = "GenHub_HitboxOutline"
-				box.Adornee = part
-				box.LineThickness = 0.05
-				box.Parent = parentGui
-				HB_BOXES[part] = box
-			end
-			box.Color3 = color
-			box.SurfaceColor3 = color
-			box.SurfaceTransparency = math.clamp(transp + 0.25, 0.1, 0.95)
-			box.Transparency = math.clamp(transp * 0.6, 0, 0.9)
-		end
-
-		local function clearBoxes()
-			for part, box in pairs(HB_BOXES) do
-				if box then pcall(function() box:Destroy() end) end
-				HB_BOXES[part] = nil
-			end
-		end
-
-		local function restoreBalls()
-			clearBoxes()
-			for part, data in pairs(HB_ORIGINALS) do
-				if part and part.Parent then
-					part.Size = data.Size
-					part.Transparency = data.Transparency
-					part.Color = data.Color
-				end
-			end
-			table.clear(HB_ORIGINALS)
-		end
-
-		local function updateBalls()
-			if not HB_ENABLED then return end
-			local vec = Vector3.new(BALL_SIZE, BALL_SIZE, BALL_SIZE)
-			local col = HB_COLORS[HB_COLOR_INDEX].Color
-			for _, obj in ipairs(workspace:GetDescendants()) do
-				if isBall(obj) then
-					if not HB_ORIGINALS[obj] then
-						HB_ORIGINALS[obj] = { Size = obj.Size, Transparency = obj.Transparency, Color = obj.Color }
-					end
-					obj.Size = vec
-					obj.Color = col
-					obj.Transparency = HB_TRANSPARENCY
-					ensureBox(obj, col, HB_TRANSPARENCY)
-				end
-			end
-		end
-
-		-- ==========================================
-		-- MODULE 2: DESYNC & FFLAGS LOGIC
-		-- ==========================================
-		local function getHRP()
-			local char = LocalPlayer.Character
-			return char and char:FindFirstChild("HumanoidRootPart")
-		end
-
-		local function getFFlagSetter()
-			if typeof(setfflag) == "function" then return setfflag end
-			if typeof(setfflagvalue) == "function" then return setfflagvalue end
-			return nil
-		end
-
-		local function getFFlagGetter()
-			if typeof(getfflag) == "function" then return getfflag end
-			if typeof(getfflagvalue) == "function" then return getfflagvalue end
-			return nil
-		end
-
-		local function trySetFFlag(name, val)
-			local setter = getFFlagSetter()
-			if not setter then return false end
-			local ok, res = pcall(function()
-				if typeof(val) == "boolean" then
-					return setter(name, val and "True" or "False")
-				end
-				return setter(name, tostring(val))
-			end)
-			return ok and (res ~= false)
-		end
-
-		local function applyFastFlags(presetName)
-			local key = presetName or FFLAG_PRESET
-			local list = FFLAG_PRESETS[key] or FFLAG_PRESETS.Balanced
-			local getter = getFFlagGetter()
-			local applied, failed = 0, 0
-			for _, entry in ipairs(list) do
-				local name, val = entry[1], entry[2]
-				if getter and savedFlagValues[name] == nil then
-					local ok, oldVal = pcall(getter, name)
-					if ok then savedFlagValues[name] = oldVal end
-				end
-				if trySetFFlag(name, val) then
-					applied += 1
-				else
-					failed += 1
-				end
-			end
-			return applied, failed
-		end
-
-		local function restoreFastFlags()
-			local restored = 0
-			for name, oldVal in pairs(savedFlagValues) do
-				if trySetFFlag(name, oldVal) then restored += 1 end
-			end
-			return restored
-		end
-
-
-
-		-- ==========================================
-		-- MODULE 3: TSH CHARGE FREEZE LOGIC
-		-- ==========================================
-		local function getCharacterParts()
-			local char = LocalPlayer.Character
-			if not char then return nil, nil, nil end
-			local hum = char:FindFirstChildOfClass("Humanoid")
-			local hrp = char:FindFirstChild("HumanoidRootPart")
-			return char, hum, hrp
-		end
-
-		local function ensureFreezeMarker(cf)
-			if not SHOW_MARKER then return end
-			if anchorPart and anchorPart.Parent then
-				anchorPart.CFrame = cf * CFrame.new(0, -2.8, 0)
-				return
-			end
-			local p = Instance.new("Part")
-			p.Name = "GenHub_TSHAnchor"
-			p.Size = Vector3.new(2.2, 0.25, 2.2)
-			p.Anchored = true
-			p.CanCollide = false
-			p.Material = Enum.Material.Neon
-			p.Color = Color3.fromRGB(255, 190, 50)
-			p.Transparency = 0.35
-			p.CFrame = cf * CFrame.new(0, -2.8, 0)
-			p.Parent = workspace
-			anchorPart = p
-		end
-
-		local function clearFreezeMarker()
-			if anchorPart then
-				pcall(function() anchorPart:Destroy() end)
-				anchorPart = nil
-			end
-		end
-
-		local function setCharacterFreeze(state)
-			local char, hum, hrp = getCharacterParts()
-			if not char or not hum or not hrp then return end
-			if state then
-				anchorCF = hrp.CFrame
-				savedStates = {
-					WalkSpeed = hum.WalkSpeed,
-					JumpPower = hum.JumpPower,
-					AutoRotate = hum.AutoRotate,
-					Anchored = hrp.Anchored,
-				}
-				hum.WalkSpeed = 0
-				hum.JumpPower = 0
-				hum.AutoRotate = false
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-				hrp.Anchored = true
-				ensureFreezeMarker(anchorCF)
-			else
-				clearFreezeMarker()
-				if hrp and hrp.Parent then
-					hrp.Anchored = false
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.AssemblyAngularVelocity = Vector3.zero
-				end
-				if hum and hum.Parent then
-					hum.WalkSpeed = savedStates.WalkSpeed or 16
-					hum.JumpPower = savedStates.JumpPower or 50
-					hum.AutoRotate = (savedStates.AutoRotate ~= false)
-				end
-				table.clear(savedStates)
-				anchorCF = nil
-			end
-		end
-
-
-		-- ==========================================
-		-- V12 SAFE RUNTIME HELPERS (BOOSTS, VBL, ESP, FREEZE)
-		-- ==========================================
-		local function applyBoosts()
-			local char, hum = getCharacterParts()
-			if not char or not hum then return end
-			pcall(function()
-				hum.WalkSpeed = SPEED_BOOST
-				hum.JumpPower = JUMP_BOOST
-				hum.UseJumpPower = true
-			end)
-		end
-
-		local function clearBallESP()
-			if espGui then
-				pcall(function() espGui:Destroy() end)
-				espGui = nil
-			end
-			for _, obj in ipairs(workspace:GetDescendants()) do
-				if obj.Name == "GenHub_BallESP" then
-					pcall(function() obj:Destroy() end)
-				end
-			end
-		end
-
-		local function updateBallESP()
-			if not BALL_ESP_ENABLED then
-				clearBallESP()
-				return
-			end
-			for _, obj in ipairs(workspace:GetDescendants()) do
-				if isBall(obj) and not obj:FindFirstChild("GenHub_BallESP") then
-					local bb = Instance.new("BillboardGui")
-					bb.Name = "GenHub_BallESP"
-					bb.Size = UDim2.fromOffset(90, 24)
-					bb.StudsOffset = Vector3.new(0, 3, 0)
-					bb.AlwaysOnTop = true
-					bb.Parent = obj
-
-					local lbl = Instance.new("TextLabel")
-					lbl.Size = UDim2.fromScale(1, 1)
-					lbl.BackgroundTransparency = 0.35
-					lbl.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-					lbl.TextColor3 = Color3.fromRGB(120, 210, 255)
-					lbl.Font = Enum.Font.GothamBold
-					lbl.TextSize = 11
-					lbl.Text = "BALL"
-					lbl.Parent = bb
-					Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
-				end
-			end
-		end
-
-		local function getNearestBall()
-			local hrp = getHRP()
-			if not hrp then return nil, math.huge end
-			local best, bestDist = nil, math.huge
-			for _, obj in ipairs(workspace:GetDescendants()) do
-				if isBall(obj) then
-					local d = (obj.Position - hrp.Position).Magnitude
-					if d < bestDist then
-						bestDist = d
-						best = obj
-					end
-				end
-			end
-			return best, bestDist
-		end
-
-		local function applyMaxServeBoost(ball)
-			if not ball or not ball:IsA("BasePart") then return end
-			local hrp = getHRP()
-			local cam = workspace.CurrentCamera
-			local dir = (cam and cam.CFrame.LookVector) or (hrp and hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
-			local flat = Vector3.new(dir.X, 0, dir.Z)
-			if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) else flat = flat.Unit end
-			local powerScale = math.clamp(MAX_SERVE_POWER / 100, 0.05, 1.5)
-			pcall(function()
-				ball.AssemblyLinearVelocity = flat * (MAX_SERVE_FWD_FORCE * powerScale) + Vector3.new(0, MAX_SERVE_UP_FORCE * powerScale, 0)
-			end)
-		end
-
-		local function runVBLAssists(now)
-			updateBallESP()
-			local ball, dist = getNearestBall()
-			if ball and MAX_SERVE_ENABLED and dist <= 12.5 and (now - lastServeTick >= MAX_SERVE_COOLDOWN) then
-				lastServeTick = now
-				applyMaxServeBoost(ball)
-			end
-		end
-
-		local function stopFreeze(reason)
-			CHARGING = false
-			CHARGE = 0
-			if freezeTask then
-				pcall(task.cancel, freezeTask)
-				freezeTask = nil
-			end
-			setCharacterFreeze(false)
-		end
-
-		local function startFreeze()
-			if CHARGING then
-				stopFreeze("CANCELLED")
-				return
-			end
-			CHARGING = true
-			CHARGE = 0
-			setCharacterFreeze(true)
-			local startT = os.clock()
-			freezeTask = task.spawn(function()
-				while CHARGING do
-					local elapsed = os.clock() - startT
-					CHARGE = math.clamp((elapsed / math.max(HOLD_DURATION, 0.1)) * 100, 0, 100)
-					if AUTO_RELEASE_AT_100 and CHARGE >= 100 then
-						stopFreeze("AUTO_RELEASE")
-						break
-					end
-					task.wait(0.05)
-				end
-			end)
-		end
-
-		local function syncMaxServeToggle()
-			-- Hooked safely for hotkey G
-		end
-
-		local function makeToggle(parent, yPos, label, initial, onToggle)
-			local state = initial and true or false
-			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.new(0.49, -4, 0, 34)
-			btn.Position = UDim2.fromOffset(0, yPos)
-			btn.BackgroundColor3 = state and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(42, 48, 62)
-			btn.Text = label .. ": " .. (state and "ON" or "OFF")
-			btn.TextColor3 = Color3.new(1, 1, 1)
-			btn.Font = Enum.Font.GothamBold
-			btn.TextSize = 12
-			btn.Parent = parent
-			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
-			btn.MouseButton1Click:Connect(function()
-				state = not state
-				btn.Text = label .. ": " .. (state and "ON" or "OFF")
-				btn.BackgroundColor3 = state and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(42, 48, 62)
-				if onToggle then onToggle(state) end
-			end)
-			return btn
-		end
-
-		-- ==========================================
-		-- GIANT "Gen hub" UI
-		-- ==========================================
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "GenHubUI"
-		gui.ResetOnSpawn = false
-		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		gui.IgnoreGuiInset = true
-		gui.DisplayOrder = 999999
-		gui.Parent = parentGui
-
-		local main = Instance.new("Frame")
-		main.Name = "MainWindow"
-		main.AnchorPoint = Vector2.new(0.5, 0.5)
-		main.Size = UDim2.fromOffset(560, 390)
-		main.Position = UDim2.fromScale(0.5, 0.5)
-		local uiScale = Instance.new("UIScale")
-		uiScale.Parent = main
-		local function refreshScale()
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-			local sx = (vp.X - 24) / 560
-			local sy = (vp.Y - 24) / 390
-			uiScale.Scale = math.clamp(math.min(sx, sy, 1), 0.55, 1)
-		end
-		refreshScale()
-		if workspace.CurrentCamera then
-			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
-		end
-		main.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
-		main.BorderSizePixel = 0
-		main.Active = true
-		main.Draggable = true
-		main.Parent = gui
-		Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
-
-		local mainStroke = Instance.new("UIStroke")
-		mainStroke.Color = Color3.fromRGB(85, 145, 255)
-		mainStroke.Thickness = 1.5
-		mainStroke.Transparency = 0.35
-		mainStroke.Parent = main
-
-		-- Topbar
-		local topbar = Instance.new("Frame")
-		topbar.Size = UDim2.new(1, 0, 0, 44)
-		topbar.BackgroundColor3 = Color3.fromRGB(20, 23, 32)
-		topbar.BorderSizePixel = 0
-		topbar.Parent = main
-		Instance.new("UICorner", topbar).CornerRadius = UDim.new(0, 12)
-
-		local hubTitle = Instance.new("TextLabel")
-		hubTitle.Size = UDim2.new(1, -130, 1, 0)
-		hubTitle.Position = UDim2.fromOffset(16, 0)
-		hubTitle.BackgroundTransparency = 1
-		hubTitle.Text = "Gen hub"
-		hubTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
-		hubTitle.Font = Enum.Font.GothamBlack
-		hubTitle.TextSize = 18
-		hubTitle.TextXAlignment = Enum.TextXAlignment.Left
-		hubTitle.Parent = topbar
-
-		local badge = Instance.new("TextLabel")
-		badge.Size = UDim2.fromOffset(82, 22)
-		badge.Position = UDim2.new(1, -124, 0.5, -11)
-		badge.BackgroundColor3 = Color3.fromRGB(45, 90, 190)
-		badge.Text = "VBL SUITE"
-		badge.TextColor3 = Color3.new(1, 1, 1)
-		badge.Font = Enum.Font.GothamBold
-		badge.TextSize = 10
-		badge.Parent = topbar
-		Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
-
-		local minBtn = Instance.new("TextButton")
-		minBtn.Size = UDim2.fromOffset(28, 28)
-		minBtn.Position = UDim2.new(1, -36, 0.5, -14)
-		minBtn.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
-		minBtn.Text = "-"
-		minBtn.TextColor3 = Color3.new(1, 1, 1)
-		minBtn.Font = Enum.Font.GothamBold
-		minBtn.TextSize = 16
-		minBtn.Parent = topbar
-		Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
-
-		-- Sidebar
-		local sidebar = Instance.new("Frame")
-		sidebar.Size = UDim2.fromOffset(145, 334)
-		sidebar.Position = UDim2.fromOffset(10, 50)
-		sidebar.BackgroundColor3 = Color3.fromRGB(18, 21, 29)
-		sidebar.BorderSizePixel = 0
-		sidebar.Parent = main
-		Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 10)
-
-		local sideLayout = Instance.new("UIListLayout")
-		sideLayout.Padding = UDim.new(0, 6)
-		sideLayout.Parent = sidebar
-
-		local sidePad = Instance.new("UIPadding")
-		sidePad.PaddingTop = UDim.new(0, 10)
-		sidePad.PaddingLeft = UDim.new(0, 8)
-		sidePad.PaddingRight = UDim.new(0, 8)
-		sidePad.Parent = sidebar
-
-		-- Content area
-		local content = Instance.new("Frame")
-		content.Size = UDim2.new(1, -172, 1, -60)
-		content.Position = UDim2.fromOffset(162, 50)
-		content.BackgroundColor3 = Color3.fromRGB(18, 21, 29)
-		content.BorderSizePixel = 0
-		content.Parent = main
-		Instance.new("UICorner", content).CornerRadius = UDim.new(0, 10)
-
-		local pages = {}
-		local tabBtns = {}
-
-		local function createPage(name)
-			local p = Instance.new("ScrollingFrame")
-			p.Name = name
-			p.Size = UDim2.new(1, -16, 1, -16)
-			p.Position = UDim2.fromOffset(8, 8)
-			p.BackgroundTransparency = 1
-			p.ScrollBarThickness = 4
-			p.CanvasSize = UDim2.new(0, 0, 0, 360)
-			p.Visible = false
-			p.Parent = content
-			pages[name] = p
-			return p
-		end
-
-		local function createTabBtn(name, label)
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 38)
-			b.BackgroundColor3 = Color3.fromRGB(28, 33, 45)
-			b.Text = label
-			b.TextColor3 = Color3.fromRGB(195, 208, 228)
-			b.Font = Enum.Font.GothamBold
-			b.TextSize = 12
-			b.Parent = sidebar
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-			tabBtns[name] = b
-			b.MouseButton1Click:Connect(function()
-				for k, pg in pairs(pages) do pg.Visible = (k == name) end
-				for k, tb in pairs(tabBtns) do
-					tb.BackgroundColor3 = (k == name) and Color3.fromRGB(58, 115, 220) or Color3.fromRGB(28, 33, 45)
-					tb.TextColor3 = (k == name) and Color3.new(1, 1, 1) or Color3.fromRGB(195, 208, 228)
-				end
-			end)
-		end
-
-		local pageCharacter = createPage("Character")
-		local pageGame = createPage("Game")
-		local pageSpin = createPage("Spin")
-
-		-- Aliases so existing feature code mounts cleanly inside the 3 tabs
-		local pageDesync = pageCharacter
-		local pageTSH    = pageCharacter
-		local pageVBL    = pageCharacter
-		local pageHitbox = pageGame
-		local pageServer = pageGame
-		local pageSpins  = pageSpin
-		local pageLoader = pageGame
-
-		-- Make each tab scrollable with generous canvas height
-		pageCharacter.CanvasSize = UDim2.new(0, 0, 0, 720)
-		pageGame.CanvasSize      = UDim2.new(0, 0, 0, 620)
-		pageSpin.CanvasSize      = UDim2.new(0, 0, 0, 520)
-
-		-- Vertical auto-layout inside each tab (prevents overlapping sections)
-		for _, pg in ipairs({pageCharacter, pageGame, pageSpin}) do
-			local lay = Instance.new("UIListLayout")
-			lay.SortOrder = Enum.SortOrder.LayoutOrder
-			lay.Padding = UDim.new(0, 8)
-			lay.Parent = pg
-		end
-
-		local function makeSectionHeader(parent, text, order)
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, 0, 0, 26)
-			lbl.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-			lbl.Text = "  " .. text
-			lbl.TextColor3 = Color3.fromRGB(130, 200, 255)
-			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 13
-			lbl.TextXAlignment = Enum.TextXAlignment.Left
-			lbl.LayoutOrder = order
-			lbl.Parent = parent
-			Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
-			return lbl
-		end
-
-		createTabBtn("Character", "Character")
-		createTabBtn("Game",      "Game")
-		createTabBtn("Spin",      "Spin")
-
-		pages["Character"].Visible = true
-		tabBtns["Character"].BackgroundColor3 = Color3.fromRGB(58, 115, 220)
-		tabBtns["Character"].TextColor3 = Color3.new(1, 1, 1)
-
-		-- CHARACTER TAB: Desync / FFlags, Serve, TSH Freeze, Speed/Jump, Dir Jump
-		makeSectionHeader(pageCharacter, "CHARACTER  —  Desync / FFlags  |  Serve  |  TSH  |  Movement", 1)
-		do
-			local charPanel = Instance.new("Frame")
-			charPanel.Size = UDim2.new(1, 0, 0, 126)
-			charPanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
-			charPanel.LayoutOrder = 2
-			charPanel.Parent = pageCharacter
-			Instance.new("UICorner", charPanel).CornerRadius = UDim.new(0, 8)
-
-			local boostBtn = makeToggle(charPanel, 8, "Speed/Jump", BOOST_ACTIVE, function(s)
-				BOOST_ACTIVE = s
-				if s then applyBoosts() end
-			end)
-			boostBtn.Position = UDim2.new(0, 8, 0, 8)
-			boostBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local dirJumpBtn = makeToggle(charPanel, 8, "Dir Jump", DIR_JUMP_ENABLED, function(s)
-				DIR_JUMP_ENABLED = s
-			end)
-			dirJumpBtn.Position = UDim2.new(0.52, -2, 0, 8)
-			dirJumpBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local serveBtn = makeToggle(charPanel, 50, "Max Serve", MAX_SERVE_ENABLED, function(s)
-				MAX_SERVE_ENABLED = s
-			end)
-			serveBtn.Position = UDim2.new(0, 8, 0, 50)
-			serveBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local tshBtn = Instance.new("TextButton")
-			tshBtn.Size = UDim2.new(0.48, -6, 0, 34)
-			tshBtn.Position = UDim2.new(0.52, -2, 0, 50)
-			tshBtn.BackgroundColor3 = Color3.fromRGB(165, 115, 35)
-			tshBtn.Text = "TSH Freeze (F)"
-			tshBtn.TextColor3 = Color3.new(1, 1, 1)
-			tshBtn.Font = Enum.Font.GothamBold
-			tshBtn.TextSize = 12
-			tshBtn.Parent = charPanel
-			Instance.new("UICorner", tshBtn).CornerRadius = UDim.new(0, 7)
-			tshBtn.MouseButton1Click:Connect(function()
-				startFreeze()
-			end)
-
-			local charInfo = Instance.new("TextLabel")
-			charInfo.Size = UDim2.new(1, -16, 0, 28)
-			charInfo.Position = UDim2.fromOffset(8, 90)
-			charInfo.BackgroundTransparency = 1
-			charInfo.TextXAlignment = Enum.TextXAlignment.Left
-			charInfo.TextColor3 = Color3.fromRGB(175, 198, 226)
-			charInfo.Font = Enum.Font.Gotham
-			charInfo.TextSize = 11
-			charInfo.Text = string.format("Space = Dir Jump (F=%d Up=%d)  |  F = TSH Freeze  |  X = FFlag Profile", DIR_JUMP_FORCE, DIR_JUMP_UP)
-			charInfo.Parent = charPanel
-		end
-
-		-- GAME TAB: Hitbox, Ball ESP, Anti-AFK, Rejoin, Copy JobId, Unload
-		makeSectionHeader(pageGame, "GAME  —  Hitbox  |  ESP  |  Anti-AFK  |  Rejoin & Server", 1)
-		do
-			local gamePanel = Instance.new("Frame")
-			gamePanel.Size = UDim2.new(1, 0, 0, 180)
-			gamePanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
-			gamePanel.LayoutOrder = 2
-			gamePanel.Parent = pageGame
-			Instance.new("UICorner", gamePanel).CornerRadius = UDim.new(0, 8)
-
-			local espBtn = makeToggle(gamePanel, 8, "Ball ESP", BALL_ESP_ENABLED, function(s)
-				BALL_ESP_ENABLED = s
-				if not s then clearBallESP() end
-			end)
-			espBtn.Position = UDim2.new(0, 8, 0, 8)
-			espBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local afkBtn = makeToggle(gamePanel, 8, "Anti-AFK", ANTI_AFK_ENABLED, function(s)
-				ANTI_AFK_ENABLED = s
-			end)
-			afkBtn.Position = UDim2.new(0.52, -2, 0, 8)
-			afkBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local mobLockBtn = makeToggle(gamePanel, 50, "Lock GEN Btn", MOBILE_LOCKED, function(s)
-				MOBILE_LOCKED = s
-			end)
-			mobLockBtn.Position = UDim2.new(0, 8, 0, 50)
-			mobLockBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local rejoinBtn = Instance.new("TextButton")
-			rejoinBtn.Size = UDim2.new(0.48, -6, 0, 34)
-			rejoinBtn.Position = UDim2.new(0.52, -2, 0, 50)
-			rejoinBtn.BackgroundColor3 = Color3.fromRGB(55, 95, 175)
-			rejoinBtn.Text = "Rejoin Server"
-			rejoinBtn.TextColor3 = Color3.new(1, 1, 1)
-			rejoinBtn.Font = Enum.Font.GothamBold
-			rejoinBtn.TextSize = 12
-			rejoinBtn.Parent = gamePanel
-			Instance.new("UICorner", rejoinBtn).CornerRadius = UDim.new(0, 7)
-
-			local copyJobBtn = Instance.new("TextButton")
-			copyJobBtn.Size = UDim2.new(0.48, -6, 0, 34)
-			copyJobBtn.Position = UDim2.new(0, 8, 0, 92)
-			copyJobBtn.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
-			copyJobBtn.Text = "Copy JobId"
-			copyJobBtn.TextColor3 = Color3.new(1, 1, 1)
-			copyJobBtn.Font = Enum.Font.GothamBold
-			copyJobBtn.TextSize = 12
-			copyJobBtn.Parent = gamePanel
-			Instance.new("UICorner", copyJobBtn).CornerRadius = UDim.new(0, 7)
-
-			local unloadBtn = Instance.new("TextButton")
-			unloadBtn.Size = UDim2.new(0.48, -6, 0, 34)
-			unloadBtn.Position = UDim2.new(0.52, -2, 0, 92)
-			unloadBtn.BackgroundColor3 = Color3.fromRGB(135, 42, 52)
-			unloadBtn.Text = "Unload Hub"
-			unloadBtn.TextColor3 = Color3.new(1, 1, 1)
-			unloadBtn.Font = Enum.Font.GothamBold
-			unloadBtn.TextSize = 12
-			unloadBtn.Parent = gamePanel
-			Instance.new("UICorner", unloadBtn).CornerRadius = UDim.new(0, 7)
-
-			local jobLbl = Instance.new("TextLabel")
-			jobLbl.Size = UDim2.new(1, -16, 0, 38)
-			jobLbl.Position = UDim2.fromOffset(8, 134)
-			jobLbl.BackgroundTransparency = 1
-			jobLbl.TextWrapped = true
-			jobLbl.TextXAlignment = Enum.TextXAlignment.Left
-			jobLbl.TextColor3 = Color3.fromRGB(185, 205, 228)
-			jobLbl.Font = Enum.Font.Gotham
-			jobLbl.TextSize = 11
-			jobLbl.Text = "JobId: " .. tostring(game.JobId)
-			jobLbl.Parent = gamePanel
-
-			rejoinBtn.MouseButton1Click:Connect(function()
-				pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
-			end)
-			copyJobBtn.MouseButton1Click:Connect(function()
-				if setclipboard then
-					pcall(setclipboard, tostring(game.JobId))
-					jobLbl.Text = "Copied JobId: " .. tostring(game.JobId)
-				else
-					jobLbl.Text = "Clipboard N/A | JobId: " .. tostring(game.JobId)
-				end
-			end)
-			unloadBtn.MouseButton1Click:Connect(function()
-				styleAuto = false
-				abilityAuto = false
-				HB_ENABLED = false
-				FFLAG_DESYNC_ENABLED = false
-				BOOST_ACTIVE = false
-				DIR_JUMP_ENABLED = false
-				stopFreeze("UNLOADED")
-				restoreBalls()
-				restoreFastFlags()
-				clearBallESP()
-				gui:Destroy()
-			end)
-		end
-
-		-- SPIN TAB: Auto Spinning (Styles & Abilities)
-		makeSectionHeader(pageSpin, "SPIN  —  Auto Spinning (Styles & Abilities)", 1)
-		do
-			local spinPanel = Instance.new("Frame")
-			spinPanel.Size = UDim2.new(1, 0, 0, 210)
-			spinPanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
-			spinPanel.LayoutOrder = 2
-			spinPanel.Parent = pageSpin
-			Instance.new("UICorner", spinPanel).CornerRadius = UDim.new(0, 8)
-
-			local styleTargetsBox = Instance.new("TextBox")
-			styleTargetsBox.Size = UDim2.new(1, -16, 0, 28)
-			styleTargetsBox.Position = UDim2.fromOffset(8, 10)
-			styleTargetsBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
-			styleTargetsBox.Text = table.concat(TARGET_STYLES, ", ")
-			styleTargetsBox.PlaceholderText = "Target styles (comma separated)"
-			styleTargetsBox.TextColor3 = Color3.new(1, 1, 1)
-			styleTargetsBox.Font = Enum.Font.Gotham
-			styleTargetsBox.TextSize = 11
-			styleTargetsBox.ClearTextOnFocus = false
-			styleTargetsBox.Parent = spinPanel
-			Instance.new("UICorner", styleTargetsBox).CornerRadius = UDim.new(0, 6)
-
-			styleTargetsBox.FocusLost:Connect(function()
-				local parsed = {}
-				for part in string.gmatch(styleTargetsBox.Text, "[^,]+") do
-					local trimmed = part:match("^%s*(.-)%s*$")
-					if trimmed ~= "" then table.insert(parsed, trimmed) end
-				end
-				if #parsed > 0 then TARGET_STYLES = parsed end
-			end)
-
-			local abilityTargetsBox = Instance.new("TextBox")
-			abilityTargetsBox.Size = UDim2.new(1, -16, 0, 28)
-			abilityTargetsBox.Position = UDim2.fromOffset(8, 46)
-			abilityTargetsBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
-			abilityTargetsBox.Text = table.concat(TARGET_ABILITIES, ", ")
-			abilityTargetsBox.PlaceholderText = "Target abilities (comma separated)"
-			abilityTargetsBox.TextColor3 = Color3.new(1, 1, 1)
-			abilityTargetsBox.Font = Enum.Font.Gotham
-			abilityTargetsBox.TextSize = 11
-			abilityTargetsBox.ClearTextOnFocus = false
-			abilityTargetsBox.Parent = spinPanel
-			Instance.new("UICorner", abilityTargetsBox).CornerRadius = UDim.new(0, 6)
-
-			abilityTargetsBox.FocusLost:Connect(function()
-				local parsed = {}
-				for part in string.gmatch(abilityTargetsBox.Text, "[^,]+") do
-					local trimmed = part:match("^%s*(.-)%s*$")
-					if trimmed ~= "" then table.insert(parsed, trimmed) end
-				end
-				if #parsed > 0 then TARGET_ABILITIES = parsed end
-			end)
-
-			local styleAutoBtn = makeToggle(spinPanel, 84, "Auto Style", styleAuto, function(s)
-				styleAuto = s
-			end)
-			styleAutoBtn.Position = UDim2.new(0, 8, 0, 84)
-			styleAutoBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local abilityAutoBtn = makeToggle(spinPanel, 84, "Auto Ability", abilityAuto, function(s)
-				abilityAuto = s
-			end)
-			abilityAutoBtn.Position = UDim2.new(0.52, -2, 0, 84)
-			abilityAutoBtn.Size = UDim2.new(0.48, -6, 0, 34)
-
-			local spinStatsLbl = Instance.new("TextLabel")
-			spinStatsLbl.Size = UDim2.new(1, -16, 0, 68)
-			spinStatsLbl.Position = UDim2.fromOffset(8, 128)
-			spinStatsLbl.BackgroundTransparency = 1
-			spinStatsLbl.TextWrapped = true
-			spinStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
-			spinStatsLbl.TextColor3 = Color3.fromRGB(185, 210, 240)
-			spinStatsLbl.Font = Enum.Font.Gotham
-			spinStatsLbl.TextSize = 11
-			spinStatsLbl.Text = string.format(
-				"Rolls: Style %d | Ability %d\nLast Hit: Style=%s | Ability=%s\nInterval: %.2fs (editable targets above)",
-				styleRollCount, abilityRollCount, tostring(lastFoundStyle), tostring(lastFoundAbility), styleSpinInterval
-			)
-			spinStatsLbl.Parent = spinPanel
-		end
-
-		-- Minimize toggle
-		local minimized = false
-		minBtn.MouseButton1Click:Connect(function()
-			minimized = not minimized
-			sidebar.Visible = not minimized
-			content.Visible = not minimized
-			main.Size = minimized and UDim2.fromOffset(260, 44) or UDim2.fromOffset(560, 390)
-			minBtn.Text = minimized and "+" or "-"
-		end)
-
-		-- ==========================================
-		-- PAGE 1: BALL HITBOX
-		-- ==========================================
-		local hbTitle = Instance.new("TextLabel")
-		hbTitle.Size = UDim2.new(1, 0, 0, 28)
-		hbTitle.BackgroundTransparency = 1
-		hbTitle.Text = "Ball Hitbox Controller (1-15)"
-		hbTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
-		hbTitle.Font = Enum.Font.GothamBold
-		hbTitle.TextSize = 15
-		hbTitle.TextXAlignment = Enum.TextXAlignment.Left
-		hbTitle.Parent = pageHitbox
-
-		local hbToggle = Instance.new("TextButton")
-		hbToggle.Size = UDim2.new(1, 0, 0, 34)
-		hbToggle.Position = UDim2.fromOffset(0, 34)
-		hbToggle.BackgroundColor3 = Color3.fromRGB(45, 150, 90)
-		hbToggle.Text = "Hitbox Switch: ON"
-		hbToggle.TextColor3 = Color3.new(1, 1, 1)
-		hbToggle.Font = Enum.Font.GothamBold
-		hbToggle.TextSize = 13
-		hbToggle.Parent = pageHitbox
-		Instance.new("UICorner", hbToggle).CornerRadius = UDim.new(0, 7)
-
-		local sizeLbl = Instance.new("TextLabel")
-		sizeLbl.Size = UDim2.new(1, 0, 0, 22)
-		sizeLbl.Position = UDim2.fromOffset(0, 78)
-		sizeLbl.BackgroundTransparency = 1
-		sizeLbl.Text = "Hitbox Size: " .. BALL_SIZE
-		sizeLbl.TextColor3 = Color3.fromRGB(165, 200, 255)
-		sizeLbl.Font = Enum.Font.GothamBold
-		sizeLbl.TextSize = 12
-		sizeLbl.TextXAlignment = Enum.TextXAlignment.Left
-		sizeLbl.Parent = pageHitbox
-
-		local sizeBg = Instance.new("Frame")
-		sizeBg.Size = UDim2.new(1, 0, 0, 14)
-		sizeBg.Position = UDim2.fromOffset(0, 102)
-		sizeBg.BackgroundColor3 = Color3.fromRGB(42, 48, 62)
-		sizeBg.BorderSizePixel = 0
-		sizeBg.Parent = pageHitbox
-		Instance.new("UICorner", sizeBg).CornerRadius = UDim.new(1, 0)
-
-		local sizeFill = Instance.new("Frame")
-		sizeFill.Size = UDim2.new((BALL_SIZE - 1) / 14, 0, 1, 0)
-		sizeFill.BackgroundColor3 = Color3.fromRGB(70, 140, 255)
-		sizeFill.BorderSizePixel = 0
-		sizeFill.Parent = sizeBg
-		Instance.new("UICorner", sizeFill).CornerRadius = UDim.new(1, 0)
-
-		local trLbl = Instance.new("TextLabel")
-		trLbl.Size = UDim2.new(1, 0, 0, 22)
-		trLbl.Position = UDim2.fromOffset(0, 126)
-		trLbl.BackgroundTransparency = 1
-		trLbl.Text = string.format("Transparency: %.2f", HB_TRANSPARENCY)
-		trLbl.TextColor3 = Color3.fromRGB(165, 200, 255)
-		trLbl.Font = Enum.Font.GothamBold
-		trLbl.TextSize = 12
-		trLbl.TextXAlignment = Enum.TextXAlignment.Left
-		trLbl.Parent = pageHitbox
-
-		local trBg = Instance.new("Frame")
-		trBg.Size = UDim2.new(1, 0, 0, 14)
-		trBg.Position = UDim2.fromOffset(0, 150)
-		trBg.BackgroundColor3 = Color3.fromRGB(42, 48, 62)
-		trBg.BorderSizePixel = 0
-		trBg.Parent = pageHitbox
-		Instance.new("UICorner", trBg).CornerRadius = UDim.new(1, 0)
-
-		local trFill = Instance.new("Frame")
-		trFill.Size = UDim2.new(HB_TRANSPARENCY / 0.95, 0, 1, 0)
-		trFill.BackgroundColor3 = Color3.fromRGB(120, 195, 255)
-		trFill.BorderSizePixel = 0
-		trFill.Parent = trBg
-		Instance.new("UICorner", trFill).CornerRadius = UDim.new(1, 0)
-
-		local colLbl = Instance.new("TextLabel")
-		colLbl.Size = UDim2.new(1, 0, 0, 22)
-		colLbl.Position = UDim2.fromOffset(0, 174)
-		colLbl.BackgroundTransparency = 1
-		colLbl.Text = "Hitbox Color: " .. HB_COLORS[HB_COLOR_INDEX].Name
-		colLbl.TextColor3 = Color3.fromRGB(225, 235, 248)
-		colLbl.Font = Enum.Font.GothamBold
-		colLbl.TextSize = 12
-		colLbl.TextXAlignment = Enum.TextXAlignment.Left
-		colLbl.Parent = pageHitbox
-
-		local swRow = Instance.new("Frame")
-		swRow.Size = UDim2.new(1, 0, 0, 36)
-		swRow.Position = UDim2.fromOffset(0, 198)
-		swRow.BackgroundTransparency = 1
-		swRow.Parent = pageHitbox
-
-		local swLayout = Instance.new("UIListLayout")
-		swLayout.FillDirection = Enum.FillDirection.Horizontal
-		swLayout.Padding = UDim.new(0, 8)
-		swLayout.Parent = swRow
-
-		local swBtns = {}
-		local function syncHBColors()
-			colLbl.Text = "Hitbox Color: " .. HB_COLORS[HB_COLOR_INDEX].Name
-			for i, b in ipairs(swBtns) do
-				local st = b:FindFirstChildOfClass("UIStroke")
-				if st then st.Thickness = (i == HB_COLOR_INDEX) and 2.5 or 0 end
-			end
-		end
-
-		for i, entry in ipairs(HB_COLORS) do
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.fromOffset(36, 34)
-			b.BackgroundColor3 = entry.Color
-			b.Text = ""
-			b.Parent = swRow
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
-			local st = Instance.new("UIStroke")
-			st.Color = Color3.new(1, 1, 1)
-			st.Thickness = (i == HB_COLOR_INDEX) and 2.5 or 0
-			st.Parent = b
-			swBtns[i] = b
-			b.MouseButton1Click:Connect(function()
-				HB_COLOR_INDEX = i
-				syncHBColors()
-			end)
-		end
-
-		local function bindSlider(bg, fill, onValue)
-			local dragging = false
-			local function updateFromX(x)
-				local rel = math.clamp((x - bg.AbsolutePosition.X) / math.max(bg.AbsoluteSize.X, 1), 0, 1)
-				fill.Size = UDim2.new(rel, 0, 1, 0)
-				onValue(rel)
-			end
-			bg.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					dragging = true
-					updateFromX(input.Position.X)
-				end
-			end)
-			UserInputService.InputChanged:Connect(function(input)
-				if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-					updateFromX(input.Position.X)
-				end
-			end)
-			UserInputService.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					dragging = false
-				end
-			end)
-		end
-		bindSlider(sizeBg, sizeFill, function(rel)
-			BALL_SIZE = math.clamp(math.floor(1 + rel * 14 + 0.5), 1, 15)
-			sizeLbl.Text = "Hitbox Size: " .. BALL_SIZE
-		end)
-		bindSlider(trBg, trFill, function(rel)
-			HB_TRANSPARENCY = math.clamp(rel * 0.95, 0, 0.95)
-			trLbl.Text = string.format("Transparency: %.2f", HB_TRANSPARENCY)
-		end)
-
-		local hbReset = Instance.new("TextButton")
-		hbReset.Size = UDim2.new(1, 0, 0, 32)
-		hbReset.Position = UDim2.fromOffset(0, 246)
-		hbReset.BackgroundColor3 = Color3.fromRGB(125, 48, 55)
-		hbReset.Text = "Reset Ball Hitbox"
-		hbReset.TextColor3 = Color3.new(1, 1, 1)
-		hbReset.Font = Enum.Font.GothamBold
-		hbReset.TextSize = 12
-		hbReset.Parent = pageHitbox
-		Instance.new("UICorner", hbReset).CornerRadius = UDim.new(0, 7)
-
-		hbToggle.MouseButton1Click:Connect(function()
-			HB_ENABLED = not HB_ENABLED
-			hbToggle.Text = HB_ENABLED and "Hitbox Switch: ON" or "Hitbox Switch: OFF"
-			hbToggle.BackgroundColor3 = HB_ENABLED and Color3.fromRGB(45, 150, 90) or Color3.fromRGB(115, 48, 55)
-			if not HB_ENABLED then restoreBalls() end
-		end)
-
-		hbReset.MouseButton1Click:Connect(function()
-			HB_ENABLED = false
-			hbToggle.Text = "Hitbox Switch: OFF"
-			hbToggle.BackgroundColor3 = Color3.fromRGB(115, 48, 55)
-			restoreBalls()
-		end)
-
-		-- ==========================================
-		-- PAGE 2: REAL FFLAG CONTROLLER
-		-- ==========================================
-		local dTitle = Instance.new("TextLabel")
-		dTitle.Size = UDim2.new(1, 0, 0, 28)
-		dTitle.BackgroundTransparency = 1
-		dTitle.Text = "Real FastFlag Controller"
-		dTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
-		dTitle.Font = Enum.Font.GothamBold
-		dTitle.TextSize = 15
-		dTitle.TextXAlignment = Enum.TextXAlignment.Left
-		dTitle.Parent = pageDesync
-
-		local dToggle = Instance.new("TextButton")
-		dToggle.Size = UDim2.new(1, 0, 0, 36)
-		dToggle.Position = UDim2.fromOffset(0, 34)
-		dToggle.BackgroundColor3 = Color3.fromRGB(120, 45, 55)
-		dToggle.Text = "FFlag Profile: OFF (Hotkey: X)"
-		dToggle.TextColor3 = Color3.new(1, 1, 1)
-		dToggle.Font = Enum.Font.GothamBold
-		dToggle.TextSize = 13
-		dToggle.Parent = pageDesync
-		Instance.new("UICorner", dToggle).CornerRadius = UDim.new(0, 7)
-
-		local dPresets = { "Balanced", "LowRate", "HighFPS", "NetSafe" }
-		local dPresetIdx = 1
-		local dModeBtn = Instance.new("TextButton")
-		dModeBtn.Size = UDim2.new(1, 0, 0, 34)
-		dModeBtn.Position = UDim2.fromOffset(0, 78)
-		dModeBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 60)
-		dModeBtn.Text = "Preset: " .. FFLAG_PRESET
-		dModeBtn.TextColor3 = Color3.fromRGB(175, 215, 255)
-		dModeBtn.Font = Enum.Font.GothamBold
-		dModeBtn.TextSize = 12
-		dModeBtn.Parent = pageDesync
-		Instance.new("UICorner", dModeBtn).CornerRadius = UDim.new(0, 7)
-
-		local ffApply = Instance.new("TextButton")
-		ffApply.Size = UDim2.new(0.49, -4, 0, 34)
-		ffApply.Position = UDim2.fromOffset(0, 122)
-		ffApply.BackgroundColor3 = Color3.fromRGB(55, 95, 175)
-		ffApply.Text = "Apply FastFlags"
-		ffApply.TextColor3 = Color3.new(1, 1, 1)
-		ffApply.Font = Enum.Font.GothamBold
-		ffApply.TextSize = 12
-		ffApply.Parent = pageDesync
-		Instance.new("UICorner", ffApply).CornerRadius = UDim.new(0, 7)
-
-		local ffRestore = Instance.new("TextButton")
-		ffRestore.Size = UDim2.new(0.49, -4, 0, 34)
-		ffRestore.Position = UDim2.new(0.51, 4, 0, 122)
-		ffRestore.BackgroundColor3 = Color3.fromRGB(48, 54, 68)
-		ffRestore.Text = "Restore FFlags"
-		ffRestore.TextColor3 = Color3.new(1, 1, 1)
-		ffRestore.Font = Enum.Font.GothamBold
-		ffRestore.TextSize = 12
-		ffRestore.Parent = pageDesync
-		Instance.new("UICorner", ffRestore).CornerRadius = UDim.new(0, 7)
-
-		local dStatus = Instance.new("TextLabel")
-		dStatus.Size = UDim2.new(1, 0, 0, 84)
-		dStatus.Position = UDim2.fromOffset(0, 168)
-		dStatus.BackgroundTransparency = 1
-		dStatus.Text = getFFlagSetter()
-			and "Executor FFlag API: AVAILABLE (no HRP spin)"
-			or "Executor FFlag API: UNAVAILABLE in this client"
-		dStatus.TextColor3 = Color3.fromRGB(175, 192, 214)
-		dStatus.Font = Enum.Font.Gotham
-		dStatus.TextSize = 12
-		dStatus.TextWrapped = true
-		dStatus.TextXAlignment = Enum.TextXAlignment.Left
-		dStatus.Parent = pageDesync
-
-		local function syncDesync()
-			if FFLAG_DESYNC_ENABLED then
-				dToggle.Text = "FFlag Profile: ON (Hotkey: X)"
-				dToggle.BackgroundColor3 = Color3.fromRGB(45, 155, 95)
-				local applied, failed = applyFastFlags(FFLAG_PRESET)
-				dStatus.Text = string.format("[%s] Applied: %d | Blocked/Failed: %d", FFLAG_PRESET, applied, failed)
-			else
-				dToggle.Text = "FFlag Profile: OFF (Hotkey: X)"
-				dToggle.BackgroundColor3 = Color3.fromRGB(120, 45, 55)
-				local restored = restoreFastFlags()
-				dStatus.Text = string.format("Restored %d saved FFlags", restored)
-			end
-		end
-
-		dToggle.MouseButton1Click:Connect(function()
-			FFLAG_DESYNC_ENABLED = not FFLAG_DESYNC_ENABLED
-			syncDesync()
-		end)
-
-		dModeBtn.MouseButton1Click:Connect(function()
-			dPresetIdx = (dPresetIdx % #dPresets) + 1
-			FFLAG_PRESET = dPresets[dPresetIdx]
-			dModeBtn.Text = "Preset: " .. FFLAG_PRESET
-		end)
-
-		ffApply.MouseButton1Click:Connect(function()
-			local applied, failed = applyFastFlags(FFLAG_PRESET)
-			dStatus.Text = string.format("[%s] Applied: %d | Blocked/Failed: %d", FFLAG_PRESET, applied, failed)
-		end)
-
-		ffRestore.MouseButton1Click:Connect(function()
-			local restored = restoreFastFlags()
-			dStatus.Text = string.format("Restored %d saved FFlags", restored)
-		end)
-
-
-		-- Draggable Mobile Toggle Button (v12)
-		local mobileBtn = Instance.new("TextButton")
-		mobileBtn.Name = "MobileToggleBtn"
-		mobileBtn.Size = UDim2.fromOffset(56, 56)
-		mobileBtn.Position = UDim2.new(0, 18, 0.5, -28)
-		mobileBtn.BackgroundColor3 = Color3.fromRGB(45, 90, 190)
-		mobileBtn.Text = "GEN"
-		mobileBtn.TextColor3 = Color3.new(1, 1, 1)
-		mobileBtn.Font = Enum.Font.GothamBlack
-		mobileBtn.TextSize = 13
-		mobileBtn.ZIndex = 200
-		mobileBtn.Visible = true
-		mobileBtn.Active = true
-		mobileBtn.Parent = gui
-		Instance.new("UICorner", mobileBtn).CornerRadius = UDim.new(1, 0)
-
-		local mobileStroke = Instance.new("UIStroke")
-		mobileStroke.Color = Color3.fromRGB(140, 195, 255)
-		mobileStroke.Thickness = 2
-		mobileStroke.Parent = mobileBtn
-
-		do
-			local dragging, dragStart, startPos, moved = false, nil, nil, false
-			mobileBtn.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					dragging = not MOBILE_LOCKED
-					moved = false
-					dragStart = input.Position
-					startPos = mobileBtn.Position
-				end
-			end)
-			UserInputService.InputChanged:Connect(function(input)
-				if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
-					local delta = input.Position - dragStart
-					if delta.Magnitude > 8 then moved = true end
-					mobileBtn.Position = UDim2.new(
-						startPos.X.Scale, startPos.X.Offset + delta.X,
-						startPos.Y.Scale, startPos.Y.Offset + delta.Y
-					)
-				end
-			end)
-			UserInputService.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					if dragging and not moved then
-						main.Visible = not main.Visible
-					end
-					dragging = false
-				end
-			end)
-		end
-
-		local lastDesyncRun = 0
-		local lastAfkTick = 0
-
-		LocalPlayer.Idled:Connect(function()
-			if not ANTI_AFK_ENABLED then return end
-			pcall(function()
-				local vu = game:GetService("VirtualUser")
-				vu:CaptureController()
-				vu:ClickButton2(Vector2.new())
-			end)
-		end)
-
-		local lastScanTick = 0
-		RunService.Heartbeat:Connect(function(dt)
-			local now = os.clock()
-
-			if now - lastScanTick >= 0.35 then
-				lastScanTick = now
-				if HB_ENABLED then
-					pcall(updateBalls)
-				end
-				pcall(runVBLAssists, now)
-			end
-
-			if BOOST_ACTIVE and not CHARGING then
-				pcall(applyBoosts)
-			end
-
-			if ANTI_AFK_ENABLED and (now - lastAfkTick >= 240) then
-				lastAfkTick = now
-				pcall(function()
-					local vu = game:GetService("VirtualUser")
-					vu:CaptureController()
-					vu:ClickButton2(Vector2.new())
-				end)
-			end
-		end)
-
-		UserInputService.InputBegan:Connect(function(input, gp)
-			if gp then return end
-			if input.KeyCode == Enum.KeyCode.RightShift then
-				main.Visible = not main.Visible
-			elseif input.KeyCode == Enum.KeyCode.Space and DIR_JUMP_ENABLED and not CHARGING then
-				local now = os.clock()
-				if now - lastDirJumpTick >= DIR_JUMP_COOLDOWN then
-					local char, hum, hrp = getCharacterParts()
-					local cam = workspace.CurrentCamera
-					if char and hum and hrp and cam then
-						local state = hum:GetState()
-						if state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed then
-							lastDirJumpTick = now
-							local look = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
-							if look.Magnitude > 0.01 then
-								local dir = look.Unit
-								hrp.AssemblyLinearVelocity = Vector3.new(
-									dir.X * DIR_JUMP_FORCE,
-									math.max(hrp.AssemblyLinearVelocity.Y, DIR_JUMP_UP),
-									dir.Z * DIR_JUMP_FORCE
-								)
-							end
-						end
-					end
-				end
-			end
-		end)
-
-		LocalPlayer.CharacterAdded:Connect(function()
-			task.wait(0.25)
-			if BOOST_ACTIVE then
-				pcall(applyBoosts)
-			end
-			if FFLAG_DESYNC_ENABLED then
-				pcall(applyFastFlags, FFLAG_PRESET)
-			end
-		end)
 	end
 end
 
@@ -1506,7 +1526,7 @@ local function tryUnlock()
 	if entered == VALID_KEY then
 		runHub()
 	else
-		status.Text = "Invalid key (got: " .. entered .. ")"
+		status.Text = "Invalid key"
 		status.TextColor3 = Color3.fromRGB(255, 95, 95)
 	end
 end
