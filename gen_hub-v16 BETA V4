@@ -8,7 +8,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Teams = game:GetService("Teams")
 local UserInputService = game:GetService("UserInputService")
 
-local LocalPlayer = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+if not game:IsLoaded() then pcall(function() game.Loaded:Wait() end) end
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	LocalPlayer = Players.LocalPlayer
+end
 if getgenv and getgenv().GENHUB_V16_LOADED then return end
 if getgenv then getgenv().GENHUB_V16_LOADED = true end
 
@@ -68,10 +73,39 @@ local HB_COLORS = {
 }
 
 local WindUI
-local okWind, errWind = pcall(function()
-	WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
-end)
+local okWind, errWind = false, "not loaded"
+local windUrls = {
+	"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+	"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+}
+for _, url in ipairs(windUrls) do
+	local okGet, body = pcall(function()
+		if typeof(game.HttpGet) == "function" then
+			return game:HttpGet(url)
+		elseif typeof(request) == "function" then
+			return request({ Url = url, Method = "GET" }).Body
+		end
+	end)
+	if okGet and type(body) == "string" and #body > 200 then
+		local fn, loadErr = loadstring(body)
+		if fn then
+			local okRun, mod = pcall(fn)
+			if okRun and mod then
+				WindUI = mod
+				okWind = true
+				break
+			else
+				errWind = tostring(mod)
+			end
+		else
+			errWind = tostring(loadErr)
+		end
+	else
+		errWind = tostring(body)
+	end
+end
 if not okWind or not WindUI then
+	if getgenv then getgenv().GENHUB_V16_LOADED = false end
 	warn("[GenHub v16] WindUI failed to load:", tostring(errWind))
 	return
 end
@@ -92,18 +126,35 @@ pcall(function()
 	end
 end)
 
-local Window = WindUI:CreateWindow({
-	Title = "GEN HUB v16",
-	Icon = "lucide:sparkles",
-	Author = "Genhq",
-	Folder = "GenHub_VBL",
-	Transparent = true,
-	Theme = "SpaceGlass",
-	KeySystem = {
-		Key = { VALID_KEY },
-		SaveKey = true,
-	},
-})
+local Window
+local okWin, errWin = pcall(function()
+	Window = WindUI:CreateWindow({
+		Title = "GEN HUB v16",
+		Icon = "lucide:sparkles",
+		Author = "Genhq",
+		Folder = "GenHub_VBL",
+		Transparent = true,
+		Theme = "SpaceGlass",
+		KeySystem = {
+			Key = { VALID_KEY },
+			SaveKey = true,
+		},
+	})
+end)
+if not okWin or not Window then
+	pcall(function()
+		Window = WindUI:CreateWindow({
+			Title = "GEN HUB v16",
+			Folder = "GenHub_VBL",
+			Transparent = true,
+		})
+	end)
+end
+if not Window then
+	if getgenv then getgenv().GENHUB_V16_LOADED = false end
+	warn("[GenHub v16] CreateWindow failed:", tostring(errWin))
+	return
+end
 
 -- Safe Space Glass stroke accent only (never touches WindUI modal backdrops/dimmers)
 task.spawn(function()
@@ -905,4 +956,4 @@ hbConn = RunService.Heartbeat:Connect(function()
 	end
 end)
 
-WindUI:Notify({ Title = "GEN HUB v16", Content = "Space Glass UI + All VBL features ready", Duration = 3 })
+pcall(function() WindUI:Notify({ Title = "GEN HUB v16", Content = "Space Glass UI + All VBL features ready", Duration = 3 }) end)
