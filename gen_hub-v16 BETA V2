@@ -1,0 +1,931 @@
+-- GEN HUB v16 • ULTRA LOW-LAG RELEASE
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Teams = game:GetService("Teams")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+if getgenv and getgenv().GENHUB_V16_LOADED then return end
+if getgenv then getgenv().GENHUB_V16_LOADED = true end
+
+local G = (typeof(getgenv) == "function" and getgenv()) or _G
+
+local VALID_KEY = "GENHUB-ONTOP"
+local CONFIG_FILE = "GenHub_v16_Space_Config.json"
+
+local FLAGS = G.GENHUB_FLAGS or {
+	-- Court & Assists
+	cornerSpike = false,
+	autoTilt = true,
+	tiltCurve = 0.35,
+	tiltMode = "Auto",
+	spikePower = 135,
+	maxServe = false,
+	servePower = 100,
+	autoCorner = false,
+	cornerMargin = 2.0,
+	cornerSnap = true,
+	autoReceive = false,
+	autoBlock = false,
+	autoSet = false,
+	autoDive = false,
+	tshLock = false,
+	tshTarget = 100,
+	speedJumpBoost = false,
+	walkSpeed = 24,
+	jumpPower = 62,
+	-- Visuals & Performance
+	hitbox = true,
+	ballSize = 8,
+	hbTransp = 0.5,
+	hbColorIdx = 1,
+	arcPred = true,
+	ballESP = true,
+	perfMode = false,
+	antiAFK = true,
+	uiToggleKey = "M",
+	autoJoinTeam = false,
+	teamName = "Auto",
+	-- Spins
+	styleAuto = false,
+	abilityAuto = false,
+	styles = "sanju, Timeskip Kyamo, Timeskip Hinto",
+	abilities = "Extra Touch, Magnetic Pull, Shield Breaker",
+}
+G.GENHUB_FLAGS = FLAGS
+
+local HB_COLORS = {
+	{ Name = "Nebula Blue", Color = Color3.fromRGB(115, 130, 255) },
+	{ Name = "Supernova Red", Color = Color3.fromRGB(255, 80, 110) },
+	{ Name = "Aurora Mint", Color = Color3.fromRGB(60, 225, 165) },
+	{ Name = "Solar Gold", Color = Color3.fromRGB(255, 205, 75) },
+	{ Name = "Void Violet", Color = Color3.fromRGB(175, 100, 255) },
+	{ Name = "Ion Cyan", Color = Color3.fromRGB(75, 225, 245) },
+}
+
+local WindUI
+local okWind, errWind = pcall(function()
+	WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+end)
+if not okWind or not WindUI then
+	warn("[GenHub v16] WindUI failed to load:", tostring(errWind))
+	return
+end
+
+pcall(function()
+	if WindUI.AddTheme then
+		WindUI:AddTheme({
+			Name = "SpaceGlass",
+			Accent = Color3.fromRGB(115, 130, 255),
+			Dialog = Color3.fromRGB(10, 13, 28),
+			Outline = Color3.fromRGB(130, 165, 255),
+			Text = Color3.fromRGB(232, 238, 255),
+			Placeholder = Color3.fromRGB(130, 145, 185),
+			Background = Color3.fromRGB(8, 10, 22),
+			Button = Color3.fromRGB(26, 32, 62),
+			Icon = Color3.fromRGB(155, 185, 255),
+		})
+	end
+end)
+
+local Window = WindUI:CreateWindow({
+	Title = "GEN HUB v16",
+	Icon = "lucide:sparkles",
+	Author = "Genhq",
+	Folder = "GenHub_VBL",
+	Transparent = true,
+	Theme = "SpaceGlass",
+	KeySystem = {
+		Key = { VALID_KEY },
+		SaveKey = true,
+	},
+})
+
+-- One-shot Space Glass gradient + stroke pass (stops once styled)
+task.spawn(function()
+	local roots = { game:GetService("CoreGui"), LocalPlayer:FindFirstChild("PlayerGui") }
+	for _ = 1, 8 do
+		local styled = false
+		for _, root in ipairs(roots) do
+			if root then
+				for _, gui in ipairs(root:GetChildren()) do
+					if gui:IsA("ScreenGui") and (gui.Name:lower():find("wind") or gui:FindFirstChildWhichIsA("Frame", true)) then
+						for _, obj in ipairs(gui:GetDescendants()) do
+							if (obj:IsA("Frame") or obj:IsA("ScrollingFrame")) and obj.AbsoluteSize.X > 220 and obj.AbsoluteSize.Y > 140 then
+								obj.BackgroundTransparency = math.max(obj.BackgroundTransparency, 0.35)
+								if not obj:FindFirstChild("GenSpaceGrad") then
+									local grad = Instance.new("UIGradient")
+									grad.Name = "GenSpaceGrad"
+									grad.Rotation = 135
+									grad.Color = ColorSequence.new({
+										ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 10, 28)),
+										ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 16, 52)),
+										ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 24, 46)),
+									})
+									grad.Parent = obj
+								end
+								styled = true
+							elseif obj:IsA("UIStroke") then
+								obj.Color = Color3.fromRGB(135, 160, 255)
+								obj.Transparency = 0.45
+							end
+						end
+					end
+				end
+			end
+		end
+		if styled then break end
+		task.wait(0.4)
+	end
+end)
+
+-- Cached ball tracker (event-driven, low-lag)
+local cachedBalls, ballSet = {}, {}
+local hbOriginals, hbBoxes = {}, {}
+local predPart = nil
+local lastFoundStyle = "None"
+
+local function isBall(obj)
+	if not obj or not obj:IsA("BasePart") then return false end
+	local n = obj.Name:lower()
+	return n:find("ball", 1, true) ~= nil or n:find("volleyball", 1, true) ~= nil
+end
+
+local function rebuildBallCache()
+	table.clear(cachedBalls)
+	table.clear(ballSet)
+	local containers = { workspace:FindFirstChild("Balls"), workspace:FindFirstChild("Game"), workspace }
+	for _, c in ipairs(containers) do
+		if c then
+			for _, obj in ipairs(c:GetDescendants()) do
+				if isBall(obj) and not ballSet[obj] then
+					ballSet[obj] = true
+					table.insert(cachedBalls, obj)
+				end
+			end
+		end
+	end
+end
+rebuildBallCache()
+
+local descAddConn = workspace.DescendantAdded:Connect(function(obj)
+	if isBall(obj) and not ballSet[obj] then
+		ballSet[obj] = true
+		table.insert(cachedBalls, obj)
+	end
+end)
+local descRemConn = workspace.DescendantRemoving:Connect(function(obj)
+	if ballSet[obj] then
+		ballSet[obj] = nil
+		for i = #cachedBalls, 1, -1 do
+			if cachedBalls[i] == obj then table.remove(cachedBalls, i) end
+		end
+	end
+end)
+
+local function getCharParts()
+	local char = LocalPlayer.Character
+	if not char then return nil, nil, nil end
+	return char, char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+end
+
+-- Court / Net / Bounds detector
+local courtCache = { expires = 0, center = Vector3.zero, halfX = 18, halfZ = 36, netAxis = "Z", netPos = 0 }
+
+local function getCourtBounds(now)
+	if now < courtCache.expires then return courtCache end
+	courtCache.expires = now + 8.0
+
+	local netPart, floorPart
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			local n = obj.Name:lower()
+			if not netPart and (n == "net" or n:find("volleyballnet", 1, true) or n:find("centernet", 1, true)) then
+				netPart = obj
+			elseif not floorPart and (n == "court" or n == "field" or n:find("courtfloor", 1, true) or n:find("playingarea", 1, true)) then
+				if obj.Size.X > 15 and obj.Size.Z > 15 then
+					floorPart = obj
+				end
+			end
+		end
+	end
+
+	if floorPart then
+		courtCache.center = floorPart.Position
+		courtCache.halfX = math.max(10, floorPart.Size.X * 0.5)
+		courtCache.halfZ = math.max(18, floorPart.Size.Z * 0.5)
+	elseif netPart then
+		courtCache.center = Vector3.new(netPart.Position.X, netPart.Position.Y, netPart.Position.Z)
+		courtCache.halfX = math.max(14, netPart.Size.X * 0.5)
+		courtCache.halfZ = 36
+	end
+
+	if netPart then
+		if netPart.Size.X >= netPart.Size.Z then
+			courtCache.netAxis = "Z"
+			courtCache.netPos = netPart.Position.Z
+		else
+			courtCache.netAxis = "X"
+			courtCache.netPos = netPart.Position.X
+		end
+	else
+		courtCache.netAxis = "Z"
+		courtCache.netPos = courtCache.center.Z
+	end
+	return courtCache
+end
+
+local function getOpponentCorners(ballPos, hrpPos, now)
+	local b = getCourtBounds(now)
+	local m = FLAGS.cornerMargin or 2.0
+	local hx, hz = math.max(4, b.halfX - m), math.max(6, b.halfZ - m)
+	local c = b.center
+	local corners = {
+		Vector3.new(c.X - hx, c.Y, c.Z - hz),
+		Vector3.new(c.X + hx, c.Y, c.Z - hz),
+		Vector3.new(c.X - hx, c.Y, c.Z + hz),
+		Vector3.new(c.X + hx, c.Y, c.Z + hz),
+	}
+	local opp = {}
+	for _, pt in ipairs(corners) do
+		if b.netAxis == "Z" then
+			if ((hrpPos.Z >= b.netPos) and 1 or -1) ~= ((pt.Z >= b.netPos) and 1 or -1) then table.insert(opp, pt) end
+		else
+			if ((hrpPos.X >= b.netPos) and 1 or -1) ~= ((pt.X >= b.netPos) and 1 or -1) then table.insert(opp, pt) end
+		end
+	end
+	local pool = (#opp > 0) and opp or corners
+	local best, bestScore = pool[1], -math.huge
+	for _, pt in ipairs(pool) do
+		local score = (Vector3.new(pt.X, hrpPos.Y, pt.Z) - hrpPos).Magnitude * 0.6 + (Vector3.new(pt.X, ballPos.Y, pt.Z) - ballPos).Magnitude * 0.4
+		if score > bestScore then bestScore = score; best = pt end
+	end
+	return best, b
+end
+
+
+local function pickTiltCorner(ballPos, hrpPos, now)
+	local corner, b = getOpponentCorners(ballPos, hrpPos, now)
+	local mode = tostring(FLAGS.tiltMode or "Auto")
+	local hx = math.max(4, b.halfX - (FLAGS.cornerMargin or 2.0))
+	local hz = math.max(6, b.halfZ - (FLAGS.cornerMargin or 2.0))
+	local c = b.center
+	local oppZ = (b.netAxis == "Z") and ((hrpPos.Z >= b.netPos) and (c.Z - hz) or (c.Z + hz)) or corner.Z
+	local oppX = (b.netAxis == "X") and ((hrpPos.X >= b.netPos) and (c.X - hx) or (c.X + hx)) or corner.X
+
+	if mode == "Left" then
+		return (b.netAxis == "Z") and Vector3.new(c.X - hx, c.Y, oppZ) or Vector3.new(oppX, c.Y, c.Z - hz)
+	elseif mode == "Right" then
+		return (b.netAxis == "Z") and Vector3.new(c.X + hx, c.Y, oppZ) or Vector3.new(oppX, c.Y, c.Z + hz)
+	elseif mode == "Line" then
+		local sideX = (hrpPos.X >= c.X) and (c.X + hx) or (c.X - hx)
+		return (b.netAxis == "Z") and Vector3.new(sideX, c.Y, oppZ) or corner
+	elseif mode == "Cross" then
+		local sideX = (hrpPos.X >= c.X) and (c.X - hx) or (c.X + hx)
+		return (b.netAxis == "Z") and Vector3.new(sideX, c.Y, oppZ) or corner
+	end
+	return corner
+end
+
+local function getOwnCornerTarget(hrpPos, ball, now)
+	local b = getCourtBounds(now)
+	local m = FLAGS.cornerMargin or 2.0
+	local hx, hz = math.max(4, b.halfX - m), math.max(6, b.halfZ - m)
+	local c1, c2
+	if b.netAxis == "Z" then
+		local ownZ = (hrpPos.Z >= b.netPos) and (b.center.Z + hz) or (b.center.Z - hz)
+		c1 = Vector3.new(b.center.X - hx, hrpPos.Y, ownZ)
+		c2 = Vector3.new(b.center.X + hx, hrpPos.Y, ownZ)
+	else
+		local ownX = (hrpPos.X >= b.netPos) and (b.center.X + hx) or (b.center.X - hx)
+		c1 = Vector3.new(ownX, hrpPos.Y, b.center.Z - hz)
+		c2 = Vector3.new(ownX, hrpPos.Y, b.center.Z + hz)
+	end
+	if ball then
+		return ((c1 - ball.Position).Magnitude < (c2 - ball.Position).Magnitude) and c1 or c2
+	end
+	return ((c1 - hrpPos).Magnitude < (c2 - hrpPos).Magnitude) and c1 or c2
+end
+
+local function getNearestBall()
+	local _, _, hrp = getCharParts()
+	if not hrp then return nil, math.huge end
+	local best, bestDist = nil, math.huge
+	for i = #cachedBalls, 1, -1 do
+		local obj = cachedBalls[i]
+		if not obj or not obj.Parent then
+			table.remove(cachedBalls, i)
+		elseif not obj.Anchored then
+			local d = (obj.Position - hrp.Position).Magnitude
+			if d < bestDist then bestDist = d; best = obj end
+		end
+	end
+	return best, bestDist
+end
+
+local function restoreBalls()
+	for part, box in pairs(hbBoxes) do
+		if box then pcall(function() box:Destroy() end) end
+		hbBoxes[part] = nil
+	end
+	for part, orig in pairs(hbOriginals) do
+		if part and part.Parent then
+			pcall(function() part.Size = orig.Size; part.Transparency = orig.Transparency; part.Color = orig.Color end)
+		end
+	end
+	table.clear(hbOriginals)
+end
+
+local function updateBalls()
+	if not FLAGS.hitbox then return end
+	local sz = Vector3.new(FLAGS.ballSize, FLAGS.ballSize, FLAGS.ballSize)
+	local colEntry = HB_COLORS[FLAGS.hbColorIdx] or HB_COLORS[1]
+	local col = colEntry.Color
+	for i = #cachedBalls, 1, -1 do
+		local obj = cachedBalls[i]
+		if not obj or not obj.Parent then
+			table.remove(cachedBalls, i)
+		else
+			if not hbOriginals[obj] then
+				hbOriginals[obj] = { Size = obj.Size, Transparency = obj.Transparency, Color = obj.Color }
+			end
+			pcall(function()
+				obj.Size = sz
+				obj.Color = col
+				obj.Transparency = FLAGS.hbTransp
+			end)
+			local box = hbBoxes[obj]
+			if not box or not box.Parent then
+				box = Instance.new("SelectionBox")
+				box.Name = "GenHub_BallBox"
+				box.Adornee = obj
+				box.LineThickness = 0.05
+				box.Parent = workspace.CurrentCamera
+				hbBoxes[obj] = box
+			end
+			box.Color3 = col
+		end
+	end
+end
+
+local espCache = {}
+local function clearBallESP()
+	for part, bb in pairs(espCache) do
+		if bb then pcall(function() bb:Destroy() end) end
+		espCache[part] = nil
+	end
+end
+
+local function updateBallESP()
+	if not FLAGS.ballESP then clearBallESP(); return end
+	for i = #cachedBalls, 1, -1 do
+		local obj = cachedBalls[i]
+		if not obj or not obj.Parent then
+			table.remove(cachedBalls, i)
+		elseif not espCache[obj] or not espCache[obj].Parent then
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "GenHub_BallESP"
+			bb.Size = UDim2.fromOffset(76, 20)
+			bb.StudsOffset = Vector3.new(0, 3, 0)
+			bb.AlwaysOnTop = true
+			bb.Parent = obj
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundColor3 = Color3.fromRGB(16, 22, 36)
+			lbl.BackgroundTransparency = 0.25
+			lbl.TextColor3 = Color3.fromRGB(130, 215, 255)
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 11
+			lbl.Text = "BALL"
+			lbl.Parent = bb
+			Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+			espCache[obj] = bb
+		end
+	end
+end
+
+local function clearPred()
+	if predPart then pcall(function() predPart:Destroy() end); predPart = nil end
+end
+
+local function updatePred(ball)
+	if not FLAGS.arcPred or not ball or not ball.Parent then clearPred(); return end
+	pcall(function()
+		local pos, vel = ball.Position, ball.AssemblyLinearVelocity
+		local g, dt = workspace.Gravity, 0.08
+		local simPos, simVel = pos, vel
+		for _ = 1, 16 do
+			simVel = simVel + Vector3.new(0, -g * dt, 0)
+			simPos = simPos + simVel * dt
+			if simPos.Y <= 1.5 then simPos = Vector3.new(simPos.X, 1.5, simPos.Z); break end
+		end
+		if not predPart then
+			predPart = Instance.new("Part")
+			predPart.Name = "GenHub_ArcLand"
+			predPart.Shape = Enum.PartType.Cylinder
+			predPart.Size = Vector3.new(0.3, 5.5, 5.5)
+			predPart.Anchored = true
+			predPart.CanCollide = false
+			predPart.Material = Enum.Material.Neon
+			predPart.Color = Color3.fromRGB(130, 195, 255)
+			predPart.Transparency = 0.45
+			predPart.CFrame = CFrame.Angles(0, 0, math.rad(90))
+			predPart.Parent = workspace
+		end
+		if (predPart.Position - simPos).Magnitude > 0.6 then predPart.Position = simPos end
+	end)
+end
+
+-- Unified TSH / Timeskip Hinto bar lock (cached targets)
+local tshTargets = {}
+local lastTshScan = 0
+local function lockTSHBar(now)
+	if not FLAGS.tshLock then return end
+	if now - lastTshScan >= 3.0 or #tshTargets == 0 then
+		lastTshScan = now
+		table.clear(tshTargets)
+		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+		if pg then
+			for _, d in ipairs(pg:GetDescendants()) do
+				local n = d.Name:lower()
+				if (n:find("tsh", 1, true) or n:find("hinto", 1, true) or n:find("flow", 1, true) or n:find("bar", 1, true))
+					and (d:IsA("NumberValue") or d:IsA("IntValue") or d:IsA("Frame")) then
+					table.insert(tshTargets, d)
+				end
+			end
+		end
+	end
+	for _, obj in ipairs(tshTargets) do
+		if obj and obj.Parent then
+			pcall(function()
+				if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+					obj.Value = FLAGS.tshTarget
+				elseif obj:IsA("Frame") then
+					obj.Size = UDim2.new(math.clamp(FLAGS.tshTarget / 100, 0, 1), 0, obj.Size.Y.Scale, obj.Size.Y.Offset)
+				end
+			end)
+		end
+	end
+end
+
+-- Auto Join Team
+local lastTeamTry = 0
+local function tryAutoJoinTeam(now)
+	if not FLAGS.autoJoinTeam or now - lastTeamTry < 2.5 then return end
+	lastTeamTry = now
+	local list = Teams:GetTeams()
+	if #list == 0 then return end
+	local target
+	if FLAGS.teamName ~= "Auto" then
+		for _, t in ipairs(list) do
+			if t.Name:lower():find(FLAGS.teamName:lower(), 1, true) then target = t; break end
+		end
+	end
+	if not target then
+		target = list[1]
+		for _, t in ipairs(list) do
+			if #t:GetPlayers() < #target:GetPlayers() then target = t end
+		end
+	end
+	if target and LocalPlayer.Team ~= target then
+		pcall(function() LocalPlayer.Team = target end)
+	end
+end
+
+
+-- UI Toggle Keybind (default M, supports M / K / any single key)
+local function normalizeKeyCode(raw)
+	local s = tostring(raw or "M"):upper():gsub("^%s*(.-)%s*$", "%1")
+	if s == "" then s = "M" end
+	local ok, kc = pcall(function() return Enum.KeyCode[s] end)
+	if ok and kc then return kc end
+	return Enum.KeyCode.M
+end
+
+local windowVisible = true
+local function setWindowVisible(state)
+	windowVisible = state
+	pcall(function()
+		if Window and Window.Toggle then
+			Window:Toggle()
+			return
+		end
+	end)
+	local roots = { game:GetService("CoreGui"), LocalPlayer:FindFirstChild("PlayerGui") }
+	for _, root in ipairs(roots) do
+		if root then
+			for _, gui in ipairs(root:GetChildren()) do
+				if gui:IsA("ScreenGui") and (gui.Name:lower():find("wind") or gui:FindFirstChild("GenSpaceGrad", true)) then
+					gui.Enabled = state
+				end
+			end
+		end
+	end
+end
+
+local keybindConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		local targetKey = normalizeKeyCode(FLAGS.uiToggleKey)
+		if input.KeyCode == targetKey then
+			setWindowVisible(not windowVisible)
+		end
+	end
+end)
+
+-- Config save/load
+local function saveConfig()
+	if typeof(writefile) ~= "function" then return end
+	pcall(function() writefile(CONFIG_FILE, HttpService:JSONEncode(FLAGS)) end)
+end
+local function loadConfig()
+	if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" or not isfile(CONFIG_FILE) then return end
+	pcall(function()
+		local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
+		if type(data) == "table" then
+			for k, v in pairs(data) do FLAGS[k] = v end
+		end
+	end)
+end
+loadConfig()
+
+
+-- Data Rollback (2-step confirm, Knit SettingsService UpdateKeybind + Teleport)
+local rollbackArmed = false
+local rollbackArmedAt = 0
+local rollbackBusy = false
+
+local function runDataRollback()
+	if rollbackBusy then return end
+	rollbackBusy = true
+	WindUI:Notify({ Title = "Rollback", Content = "Rolling back data...", Duration = 2 })
+
+	local okPath, remote = pcall(function()
+		return ReplicatedStorage.Packages._Index["sleitnick_knit@1.7.0"]
+			.knit.Services.SettingsService.RF.UpdateKeybind
+	end)
+	if not okPath or not remote then
+		for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+			if (obj:IsA("RemoteFunction") or obj:IsA("RemoteEvent")) and obj.Name == "UpdateKeybind" then
+				remote = obj; okPath = true; break
+			end
+		end
+	end
+	if not okPath or not remote then
+		rollbackBusy = false
+		WindUI:Notify({ Title = "Rollback Failed", Content = "SettingsService remote not found", Duration = 3 })
+		return
+	end
+
+	local sent = pcall(function()
+		remote:InvokeServer("MouseButton1", true, "Spike\xE2\x80\x8B\x8F")
+	end)
+	if not sent then
+		rollbackBusy = false
+		WindUI:Notify({ Title = "Rollback Failed", Content = "Invoke error on UpdateKeybind", Duration = 3 })
+		return
+	end
+
+	WindUI:Notify({ Title = "Rollback", Content = "Teleporting...", Duration = 2 })
+	pcall(function() TeleportService:Teleport(game.PlaceId) end)
+	task.delay(4, function() rollbackBusy = false end)
+end
+
+-- Spins helpers
+local function parseList(raw)
+	local out = {}
+	for item in tostring(raw or ""):gmatch("[^,]+") do
+		local t = item:match("^%s*(.-)%s*$")
+		if t ~= "" then table.insert(out, t) end
+	end
+	return out
+end
+
+local function findSpinRemote(kind)
+	local kw = kind:lower()
+	for _, container in ipairs({ ReplicatedStorage, LocalPlayer:FindFirstChild("PlayerGui") }) do
+		if container then
+			for _, obj in ipairs(container:GetDescendants()) do
+				if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+					local n = obj.Name:lower()
+					if n:find(kw, 1, true) and (n:find("spin", 1, true) or n:find("roll", 1, true) or n:find("equip", 1, true)) then
+						return obj
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function readCurrentValue(kind)
+	local kw = kind:lower()
+	for _, root in ipairs({ LocalPlayer, LocalPlayer:FindFirstChild("leaderstats"), LocalPlayer:FindFirstChild("PlayerGui") }) do
+		if root then
+			for _, d in ipairs(root:GetDescendants()) do
+				local n = d.Name:lower()
+				if n:find(kw, 1, true) then
+					if d:IsA("StringValue") then return d.Value
+					elseif d:IsA("TextLabel") or d:IsA("TextButton") then
+						if d.Text ~= "" and #d.Text < 40 then return d.Text end
+					end
+				end
+			end
+		end
+	end
+	return ""
+end
+
+local function matchesTarget(current, targets)
+	local cur = tostring(current or ""):lower()
+	if cur == "" then return false end
+	for _, t in ipairs(targets) do
+		if cur:find(t:lower(), 1, true) then return true end
+	end
+	return false
+end
+
+-- WindUI Tabs
+local CourtTab = Window:Tab({ Title = "Court", Icon = "lucide:zap" })
+CourtTab:Toggle({ Title = "Corner Spike", Value = FLAGS.cornerSpike, Callback = function(v) FLAGS.cornerSpike = v end })
+CourtTab:Toggle({ Title = "Auto Tilt (Curve + Spin)", Value = FLAGS.autoTilt, Callback = function(v) FLAGS.autoTilt = v end })
+CourtTab:Slider({ Title = "Tilt Curve", Step = 0.05, Value = { Min = 0.05, Max = 0.85, Default = FLAGS.tiltCurve }, Callback = function(v) FLAGS.tiltCurve = v end })
+CourtTab:Slider({ Title = "Spike Power", Step = 5, Value = { Min = 60, Max = 220, Default = FLAGS.spikePower }, Callback = function(v) FLAGS.spikePower = v end })
+CourtTab:Toggle({ Title = "Max Serve", Value = FLAGS.maxServe, Callback = function(v) FLAGS.maxServe = v end })
+CourtTab:Slider({ Title = "Serve Power", Step = 5, Value = { Min = 20, Max = 150, Default = FLAGS.servePower }, Callback = function(v) FLAGS.servePower = v end })
+CourtTab:Dropdown({
+	Title = "Auto Tilt Angle",
+	Values = { "Auto", "Cross", "Line", "Left", "Right" },
+	Value = tostring(FLAGS.tiltMode or "Auto"),
+	Callback = function(v) FLAGS.tiltMode = tostring(v or "Auto") end,
+})
+CourtTab:Toggle({ Title = "Auto Corner Face Ball", Value = FLAGS.cornerSnap, Callback = function(v) FLAGS.cornerSnap = v end })
+CourtTab:Toggle({ Title = "Auto Corner (Own Side)", Value = FLAGS.autoCorner, Callback = function(v) FLAGS.autoCorner = v end })
+CourtTab:Slider({ Title = "Corner Margin", Step = 0.5, Value = { Min = 0.5, Max = 8, Default = FLAGS.cornerMargin }, Callback = function(v) FLAGS.cornerMargin = v end })
+CourtTab:Toggle({ Title = "TSH / Hinto Bar Lock", Value = FLAGS.tshLock, Callback = function(v) FLAGS.tshLock = v end })
+CourtTab:Toggle({ Title = "Auto Receive", Value = FLAGS.autoReceive, Callback = function(v) FLAGS.autoReceive = v end })
+CourtTab:Toggle({ Title = "Auto Block", Value = FLAGS.autoBlock, Callback = function(v) FLAGS.autoBlock = v end })
+CourtTab:Toggle({ Title = "Auto Set", Value = FLAGS.autoSet, Callback = function(v) FLAGS.autoSet = v end })
+CourtTab:Toggle({ Title = "Auto Dive", Value = FLAGS.autoDive, Callback = function(v) FLAGS.autoDive = v end })
+CourtTab:Toggle({ Title = "Speed / Jump Boost", Value = FLAGS.speedJumpBoost, Callback = function(v) FLAGS.speedJumpBoost = v end })
+
+local VisualTab = Window:Tab({ Title = "Visuals", Icon = "lucide:eye" })
+VisualTab:Toggle({ Title = "Ball Hitbox", Value = FLAGS.hitbox, Callback = function(v) FLAGS.hitbox = v; if not v then restoreBalls() end end })
+VisualTab:Slider({ Title = "Hitbox Size", Step = 1, Value = { Min = 4, Max = 20, Default = FLAGS.ballSize }, Callback = function(v) FLAGS.ballSize = v end })
+VisualTab:Dropdown({
+	Title = "Hitbox Color",
+	Values = { "Nebula Blue", "Supernova Red", "Aurora Mint", "Solar Gold", "Void Violet", "Ion Cyan" },
+	Value = (HB_COLORS[FLAGS.hbColorIdx] or HB_COLORS[1]).Name,
+	Callback = function(val)
+		for i, entry in ipairs(HB_COLORS) do
+			if entry.Name == val then FLAGS.hbColorIdx = i; break end
+		end
+	end,
+})
+VisualTab:Toggle({ Title = "Trajectory Arc", Value = FLAGS.arcPred, Callback = function(v) FLAGS.arcPred = v; if not v then clearPred() end end })
+VisualTab:Toggle({ Title = "Ball ESP", Value = FLAGS.ballESP, Callback = function(v) FLAGS.ballESP = v; if not v then clearBallESP() end end })
+local lightingEffects = {}
+VisualTab:Toggle({ Title = "Low-Lag Perf Mode", Value = FLAGS.perfMode, Callback = function(v)
+	FLAGS.perfMode = v
+	pcall(function()
+		Lighting.GlobalShadows = not v
+		if v then
+			table.clear(lightingEffects)
+			for _, eff in ipairs(Lighting:GetChildren()) do
+				if eff:IsA("PostEffect") then
+					lightingEffects[eff] = eff.Enabled
+					eff.Enabled = false
+				end
+			end
+		else
+			for eff, wasEnabled in pairs(lightingEffects) do
+				if eff and eff.Parent then eff.Enabled = wasEnabled end
+			end
+			table.clear(lightingEffects)
+		end
+		if setfpscap then setfpscap(v and 240 or 120) end
+	end)
+end })
+VisualTab:Toggle({ Title = "Anti-AFK", Value = FLAGS.antiAFK, Callback = function(v) FLAGS.antiAFK = v end })
+VisualTab:Toggle({ Title = "Auto Join Team", Value = FLAGS.autoJoinTeam, Callback = function(v) FLAGS.autoJoinTeam = v end })
+VisualTab:Input({ Title = "Team Name (or Auto)", Value = FLAGS.teamName, Callback = function(v) local t = tostring(v or ""):match("^%s*(.-)%s*$"); FLAGS.teamName = (t ~= "" and t) or "Auto" end })
+
+local SpinTab = Window:Tab({ Title = "Spins", Icon = "lucide:rotate-cw" })
+SpinTab:Input({ Title = "Target Styles", Value = FLAGS.styles, Callback = function(v) FLAGS.styles = v end })
+SpinTab:Input({ Title = "Target Abilities", Value = FLAGS.abilities, Callback = function(v) FLAGS.abilities = v end })
+SpinTab:Toggle({ Title = "Auto Style", Value = FLAGS.styleAuto, Callback = function(v) FLAGS.styleAuto = v end })
+SpinTab:Toggle({ Title = "Auto Ability", Value = FLAGS.abilityAuto, Callback = function(v) FLAGS.abilityAuto = v end })
+SpinTab:Button({
+	Title = "Roll Back Data (Click to Arm)",
+	Callback = function()
+		local now = os.clock()
+		if rollbackArmed and (now - rollbackArmedAt <= 3) then
+			rollbackArmed = false
+			task.spawn(runDataRollback)
+		else
+			rollbackArmed = true
+			rollbackArmedAt = now
+			WindUI:Notify({ Title = "Confirm Rollback?", Content = "Click Roll Back Data again within 3s to execute", Duration = 3 })
+		end
+	end,
+})
+
+local hbConn, spinTask
+local SysTab = Window:Tab({ Title = "System", Icon = "lucide:settings" })
+SysTab:Button({ Title = "Save Config", Callback = function() saveConfig(); WindUI:Notify({ Title = "Gen Hub v16", Content = "Config saved", Duration = 2 }) end })
+SysTab:Button({ Title = "Rejoin Server", Callback = function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end })
+SysTab:Button({ Title = "Server Hop", Callback = function()
+	local okHop = pcall(function()
+		local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
+		local raw = (type(request) == "function" and request({ Url = url, Method = "GET" }).Body) or game:HttpGet(url)
+		local data = HttpService:JSONDecode(raw)
+		for _, srv in ipairs(data.data or {}) do
+			if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
+				return
+			end
+		end
+	end)
+	if not okHop then pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end) end
+end })
+SysTab:Button({ Title = "Unload & Cleanup", Callback = function()
+	FLAGS.cornerSpike = false; FLAGS.autoCorner = false; FLAGS.hitbox = false; FLAGS.tshLock = false; FLAGS.styleAuto = false; FLAGS.abilityAuto = false
+	saveConfig(); clearPred(); clearBallESP(); restoreBalls()
+	if descAddConn then descAddConn:Disconnect() end
+	if descRemConn then descRemConn:Disconnect() end
+	if keybindConn then keybindConn:Disconnect(); keybindConn = nil end
+	if spinTask then pcall(task.cancel, spinTask); spinTask = nil end
+	if hbConn then hbConn:Disconnect(); hbConn = nil end
+	if getgenv then getgenv().GENHUB_V16_LOADED = false end
+	if Window and Window.Destroy then pcall(function() Window:Destroy() end) end
+end })
+
+-- Spin loop (only active when toggled)
+spinTask = task.spawn(function()
+	while true do
+		if FLAGS.styleAuto or FLAGS.abilityAuto then
+			local styles = parseList(FLAGS.styles)
+			local abilities = parseList(FLAGS.abilities)
+			if FLAGS.styleAuto then
+				local cur = readCurrentValue("style")
+				if cur ~= "" then lastFoundStyle = cur end
+				if matchesTarget(cur, styles) then
+					FLAGS.styleAuto = false
+					WindUI:Notify({ Title = "Auto Style", Content = "Hit target: " .. cur, Duration = 4 })
+				else
+					local rem = findSpinRemote("style")
+					if rem then pcall(function() if rem:IsA("RemoteEvent") then rem:FireServer() else rem:InvokeServer() end end) end
+				end
+			end
+			if FLAGS.abilityAuto then
+				local cur = readCurrentValue("ability")
+				if matchesTarget(cur, abilities) then
+					FLAGS.abilityAuto = false
+					WindUI:Notify({ Title = "Auto Ability", Content = "Hit target: " .. cur, Duration = 4 })
+				else
+					local rem = findSpinRemote("ability")
+					if rem then pcall(function() if rem:IsA("RemoteEvent") then rem:FireServer() else rem:InvokeServer() end end) end
+				end
+			end
+			task.wait(0.85)
+		else
+			task.wait(0.45)
+		end
+	end
+end)
+
+-- Main throttled Heartbeat loop (v16)
+local lastScan, lastSpike, lastAssist, lastCorner, lastAfk = 0, 0, 0, 0, 0
+hbConn = RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	if FLAGS.tshLock then lockTSHBar(now) end
+	local tickInterval = FLAGS.perfMode and 0.34 or 0.24
+	if now - lastScan < tickInterval then return end
+	lastScan = now
+
+	local _, hum, hrp = getCharParts()
+	if not hrp then return end
+
+	if FLAGS.hitbox then pcall(updateBalls) end
+	if FLAGS.ballESP then pcall(updateBallESP) end
+	if FLAGS.autoJoinTeam then pcall(tryAutoJoinTeam, now) end
+
+	if FLAGS.speedJumpBoost and hum then
+		pcall(function()
+			hum.WalkSpeed = FLAGS.walkSpeed
+			hum.JumpPower = FLAGS.jumpPower
+		end)
+	end
+
+	local ball, dist = getNearestBall()
+	if ball then
+		pcall(updatePred, ball)
+
+		if FLAGS.maxServe and dist <= 12.5 and (now - lastAssist >= 0.35) then
+			lastAssist = now
+			local cam = workspace.CurrentCamera
+			local look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			flat = (flat.Magnitude > 0.01) and flat.Unit or Vector3.new(0, 0, -1)
+			local s = math.clamp(FLAGS.servePower / 100, 0.1, 1.5)
+			pcall(function() ball.AssemblyLinearVelocity = flat * (115 * s) + Vector3.new(0, 72 * s, 0) end)
+		elseif (FLAGS.cornerSpike or FLAGS.autoTilt) and dist <= math.max(17, FLAGS.ballSize * 1.9) and (now - lastSpike >= 0.2) then
+			local shouldAct = FLAGS.cornerSpike or (FLAGS.autoTilt and ball.AssemblyLinearVelocity.Magnitude > 28)
+			if shouldAct then
+				lastSpike = now
+				local corner = pickTiltCorner(ball.Position, hrp.Position, now)
+				local delta = Vector3.new(corner.X - ball.Position.X, 0, corner.Z - ball.Position.Z)
+				local dir = (delta.Magnitude > 0.1) and delta.Unit or hrp.CFrame.LookVector
+				local curveAmt = FLAGS.autoTilt and (FLAGS.tiltCurve or 0.35) or 0
+				local sideSign = (FLAGS.tiltMode == "Left") and -1 or ((FLAGS.tiltMode == "Right") and 1 or 1)
+				local perp = Vector3.new(-dir.Z, 0, dir.X) * (FLAGS.spikePower * curveAmt * sideSign)
+				local horiz = FLAGS.cornerSpike and (dir * FLAGS.spikePower + perp) or (dir * math.max(ball.AssemblyLinearVelocity.Magnitude, FLAGS.spikePower * 0.85) + perp)
+				local vel = horiz + Vector3.new(0, FLAGS.autoTilt and -26 or -38, 0)
+				pcall(function()
+					hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(ball.Position.X, hrp.Position.Y, ball.Position.Z))
+					ball.AssemblyLinearVelocity = vel
+					ball.Velocity = vel
+					if FLAGS.autoTilt then
+						ball.AssemblyAngularVelocity = Vector3.new(dir.Z * 42 * curveAmt * sideSign, 14 * sideSign, -dir.X * 42 * curveAmt * sideSign)
+					end
+					if not G.GENHUB_TILT_REMOTE then
+						for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+							if obj:IsA("RemoteEvent") then
+								local n = obj.Name:lower()
+								if n:find("tilt", 1, true) or n:find("spike", 1, true) or n:find("hit", 1, true) then
+									G.GENHUB_TILT_REMOTE = obj; break
+								end
+							end
+						end
+					end
+					if G.GENHUB_TILT_REMOTE and G.GENHUB_TILT_REMOTE.Parent then
+						pcall(function() G.GENHUB_TILT_REMOTE:FireServer(dir, curveAmt, FLAGS.tiltMode) end)
+					end
+				end)
+			end
+		elseif (FLAGS.autoReceive or FLAGS.autoBlock or FLAGS.autoSet or FLAGS.autoDive) and (now - lastAssist >= 0.25) then
+			local b = getCourtBounds(now)
+			if FLAGS.autoReceive and dist <= 16 and ball.AssemblyLinearVelocity.Y < -10 then
+				lastAssist = now
+				pcall(function()
+					if hum then hum:MoveTo(Vector3.new(ball.Position.X, hrp.Position.Y, ball.Position.Z)) end
+					ball.AssemblyLinearVelocity = Vector3.new(0, 66, 0)
+				end)
+			elseif FLAGS.autoSet and dist <= 14 and ball.AssemblyLinearVelocity.Y < 8 then
+				lastAssist = now
+				pcall(function()
+					local toNet = b.center - ball.Position
+					local flat = Vector3.new(toNet.X, 0, toNet.Z)
+					local dir = (flat.Magnitude > 0.5) and flat.Unit or Vector3.zero
+					ball.AssemblyLinearVelocity = dir * 18 + Vector3.new(0, 76, 0)
+				end)
+			elseif FLAGS.autoDive and dist <= 19 and ball.Position.Y < 6.5 then
+				lastAssist = now
+				pcall(function()
+					local d = Vector3.new(ball.Position.X - hrp.Position.X, 0, ball.Position.Z - hrp.Position.Z)
+					if d.Magnitude > 0.5 then hrp.AssemblyLinearVelocity = d.Unit * 62 + Vector3.new(0, 14, 0) end
+				end)
+			elseif FLAGS.autoBlock and dist <= 11 and ball.AssemblyLinearVelocity.Magnitude > 35 then
+				lastAssist = now
+				pcall(function()
+					if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+					ball.AssemblyLinearVelocity = Vector3.new(-ball.AssemblyLinearVelocity.X * 0.4, 38, -ball.AssemblyLinearVelocity.Z * 0.4)
+				end)
+			end
+		end
+	else
+		clearPred()
+	end
+
+	if FLAGS.autoCorner and hum and (now - lastCorner >= 0.18) then
+		lastCorner = now
+		local target = getOwnCornerTarget(hrp.Position, ball, now)
+		local delta = Vector3.new(target.X - hrp.Position.X, 0, target.Z - hrp.Position.Z)
+		pcall(function()
+			if delta.Magnitude > 2.2 then
+				hum:MoveTo(target)
+				if delta.Magnitude > 12 then
+					local flat = delta.Unit
+					hrp.AssemblyLinearVelocity = Vector3.new(flat.X * 36, hrp.AssemblyLinearVelocity.Y, flat.Z * 36)
+				end
+			end
+			if FLAGS.cornerSnap and ball then
+				hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(ball.Position.X, hrp.Position.Y, ball.Position.Z))
+			end
+		end)
+	end
+
+	if FLAGS.antiAFK and now - lastAfk >= 240 then
+		lastAfk = now
+		pcall(function()
+			local vu = game:GetService("VirtualUser")
+			vu:CaptureController(); vu:ClickButton2(Vector2.new())
+		end)
+	end
+end)
+
+WindUI:Notify({ Title = "GEN HUB v16", Content = "Space Glass UI + All VBL features ready", Duration = 3 })
