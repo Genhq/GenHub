@@ -1,6 +1,28 @@
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
-local parentGui = (gethui and gethui()) or CoreGui
+local function resolveParentGui()
+	local ok, res = pcall(function()
+		if typeof(gethui) == "function" then
+			return gethui()
+		end
+		return nil
+	end)
+	if ok and res then return res end
+	local okCore, coreRes = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if okCore and coreRes then
+		local testOk = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = coreRes
+			f:Destroy()
+		end)
+		if testOk then return coreRes end
+	end
+	local lp = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	return lp:WaitForChild("PlayerGui")
+end
+local parentGui = resolveParentGui()
 
 local VALID_KEY = "GENHUB-ONTOP"
 local SCRIPT_URL = "https://raw.githubusercontent.com/Genhq/GenHub/refs/heads/main/gen_hub-v13.txt"
@@ -11,11 +33,21 @@ if oldKeyGui then oldKeyGui:Destroy() end
 local keyGui = Instance.new("ScreenGui")
 keyGui.Name = "GenHubKeyUI"
 keyGui.ResetOnSpawn = false
+keyGui.IgnoreGuiInset = true
+keyGui.DisplayOrder = 999999
 keyGui.Parent = parentGui
 
 local frame = Instance.new("Frame")
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
 frame.Size = UDim2.fromOffset(320, 175)
-frame.Position = UDim2.new(0.5, -160, 0.5, -87)
+frame.Position = UDim2.fromScale(0.5, 0.5)
+local keyScale = Instance.new("UIScale")
+keyScale.Parent = frame
+do
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	keyScale.Scale = math.clamp(math.min((vp.X - 24) / 320, (vp.Y - 24) / 175, 1), 0.7, 1.15)
+end
 frame.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
 frame.Active = true
 frame.Draggable = true
@@ -93,7 +125,29 @@ local function runHub()
 		local ReplicatedStorage = game:GetService("ReplicatedStorage")
 		local TeleportService = game:GetService("TeleportService")
 		local LocalPlayer = Players.LocalPlayer
-		local parentGui = (gethui and gethui()) or CoreGui
+		local function resolveParentGui()
+	local ok, res = pcall(function()
+		if typeof(gethui) == "function" then
+			return gethui()
+		end
+		return nil
+	end)
+	if ok and res then return res end
+	local okCore, coreRes = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if okCore and coreRes then
+		local testOk = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = coreRes
+			f:Destroy()
+		end)
+		if testOk then return coreRes end
+	end
+	local lp = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	return lp:WaitForChild("PlayerGui")
+end
+local parentGui = resolveParentGui()
 
 		-- Cleanup previous Gen hub
 		local old = parentGui:FindFirstChild("GenHubUI")
@@ -554,12 +608,28 @@ local function runHub()
 		gui.Name = "GenHubUI"
 		gui.ResetOnSpawn = false
 		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.IgnoreGuiInset = true
+		gui.DisplayOrder = 999999
 		gui.Parent = parentGui
 
 		local main = Instance.new("Frame")
 		main.Name = "MainWindow"
+		main.AnchorPoint = Vector2.new(0.5, 0.5)
 		main.Size = UDim2.fromOffset(560, 390)
-		main.Position = UDim2.new(0.5, -280, 0.5, -195)
+		main.Position = UDim2.fromScale(0.5, 0.5)
+		local uiScale = Instance.new("UIScale")
+		uiScale.Parent = main
+		local function refreshScale()
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+			local sx = (vp.X - 24) / 560
+			local sy = (vp.Y - 24) / 390
+			uiScale.Scale = math.clamp(math.min(sx, sy, 1), 0.55, 1)
+		end
+		refreshScale()
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
+		end
 		main.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
 		main.BorderSizePixel = 0
 		main.Active = true
@@ -959,9 +1029,7 @@ local function runHub()
 			spinStatsLbl.Font = Enum.Font.Gotham
 			spinStatsLbl.TextSize = 11
 			spinStatsLbl.Text = string.format(
-				"Rolls: Style %d | Ability %d
-		Last Hit: Style=%s | Ability=%s
-		Interval: %.2fs (editable targets above)",
+				"Rolls: Style %d | Ability %d\nLast Hit: Style=%s | Ability=%s\nInterval: %.2fs (editable targets above)",
 				styleRollCount, abilityRollCount, tostring(lastFoundStyle), tostring(lastFoundAbility), styleSpinInterval
 			)
 			spinStatsLbl.Parent = spinPanel
@@ -1101,6 +1169,39 @@ local function runHub()
 				syncHBColors()
 			end)
 		end
+
+		local function bindSlider(bg, fill, onValue)
+			local dragging = false
+			local function updateFromX(x)
+				local rel = math.clamp((x - bg.AbsolutePosition.X) / math.max(bg.AbsoluteSize.X, 1), 0, 1)
+				fill.Size = UDim2.new(rel, 0, 1, 0)
+				onValue(rel)
+			end
+			bg.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true
+					updateFromX(input.Position.X)
+				end
+			end)
+			UserInputService.InputChanged:Connect(function(input)
+				if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+					updateFromX(input.Position.X)
+				end
+			end)
+			UserInputService.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = false
+				end
+			end)
+		end
+		bindSlider(sizeBg, sizeFill, function(rel)
+			BALL_SIZE = math.clamp(math.floor(1 + rel * 14 + 0.5), 1, 15)
+			sizeLbl.Text = "Hitbox Size: " .. BALL_SIZE
+		end)
+		bindSlider(trBg, trFill, function(rel)
+			HB_TRANSPARENCY = math.clamp(rel * 0.95, 0, 0.95)
+			trLbl.Text = string.format("Transparency: %.2f", HB_TRANSPARENCY)
+		end)
 
 		local hbReset = Instance.new("TextButton")
 		hbReset.Size = UDim2.new(1, 0, 0, 32)
@@ -1246,7 +1347,8 @@ local function runHub()
 		mobileBtn.TextColor3 = Color3.new(1, 1, 1)
 		mobileBtn.Font = Enum.Font.GothamBlack
 		mobileBtn.TextSize = 13
-		mobileBtn.ZIndex = 50
+		mobileBtn.ZIndex = 200
+		mobileBtn.Visible = true
 		mobileBtn.Active = true
 		mobileBtn.Parent = gui
 		Instance.new("UICorner", mobileBtn).CornerRadius = UDim.new(1, 0)
@@ -1298,18 +1400,21 @@ local function runHub()
 			end)
 		end)
 
+		local lastScanTick = 0
 		RunService.Heartbeat:Connect(function(dt)
 			local now = os.clock()
 
-			if HB_ENABLED then
-				pcall(updateBalls)
+			if now - lastScanTick >= 0.35 then
+				lastScanTick = now
+				if HB_ENABLED then
+					pcall(updateBalls)
+				end
+				pcall(runVBLAssists, now)
 			end
 
 			if BOOST_ACTIVE and not CHARGING then
 				pcall(applyBoosts)
 			end
-
-			pcall(runVBLAssists, now)
 
 			if ANTI_AFK_ENABLED and (now - lastAfkTick >= 240) then
 				lastAfkTick = now
