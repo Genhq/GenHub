@@ -264,6 +264,26 @@ local function startLocalHub()
 	local BOOST_ACTIVE = false
 	local espGui = nil
 
+	-- Performance Mode (Higher FPS / Lag Reduction)
+	local PERF_MODE_ENABLED = false
+	local PERF_SAVED_LIGHTING = nil
+	local PERF_SAVED_TERRAIN = nil
+	local PERF_SAVED_PARTS = {}
+
+	-- Auto Corner (Sanju / Timeskip Hinto)
+	local AUTO_CORNER_ENABLED = false
+	local AUTO_CORNER_STYLE = "Auto" -- "Auto", "Sanju", "Timeskip Hinto"
+	local AUTO_CORNER_RADIUS = 18
+	local AUTO_CORNER_COOLDOWN = 0.65
+	local lastAutoCornerTick = 0
+
+	-- Timeskip Hinto Bar Lock (non-freezing movement/meter lock)
+	local HINTO_BAR_LOCK_ENABLED = false
+	local HINTO_BAR_TARGET = 100
+	local hintoBarConn = nil
+	local hintoSavedWalkSpeed = nil
+	local hintoSavedJumpPower = nil
+
 	-- 3. TSH Charge Freeze
 	local CHARGE = 0
 	local CHARGING = false
@@ -473,7 +493,242 @@ local function startLocalHub()
 
 
 	-- ==========================================
-	-- V12 SAFE RUNTIME HELPERS (BOOSTS, VBL, ESP, FREEZE)
+	-- PERFORMANCE MODE (FPS / LAG REDUCTION)
+	-- ==========================================
+	local function applyPerformanceMode(enable)
+		local Lighting = game:GetService("Lighting")
+		if enable then
+			if not PERF_SAVED_LIGHTING then
+				PERF_SAVED_LIGHTING = {
+					GlobalShadows = Lighting.GlobalShadows,
+					FogEnd = Lighting.FogEnd,
+					Brightness = Lighting.Brightness,
+					EnvironmentSpecularScale = pcall(function() return Lighting.EnvironmentSpecularScale end) and Lighting.EnvironmentSpecularScale or nil,
+					EnvironmentDiffuseScale = pcall(function() return Lighting.EnvironmentDiffuseScale end) and Lighting.EnvironmentDiffuseScale or nil,
+				}
+			end
+			pcall(function()
+				Lighting.GlobalShadows = false
+				Lighting.FogEnd = 9e9
+				Lighting.Brightness = 1
+				if sethiddenproperty then
+					sethiddenproperty(Lighting, "Technology", Enum.Technology.Compatibility)
+				end
+			end)
+			local terrain = workspace:FindFirstChildOfClass("Terrain")
+			if terrain and not PERF_SAVED_TERRAIN then
+				PERF_SAVED_TERRAIN = {
+					WaterWaveSize = terrain.WaterWaveSize,
+					WaterReflectance = terrain.WaterReflectance,
+					WaterTransparency = terrain.WaterTransparency,
+				}
+				pcall(function()
+					terrain.WaterWaveSize = 0
+					terrain.WaterReflectance = 0
+					terrain.WaterTransparency = 1
+				end)
+			end
+			for _, obj in ipairs(workspace:GetDescendants()) do
+				if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+					if PERF_SAVED_PARTS[obj] == nil then
+						PERF_SAVED_PARTS[obj] = obj.Enabled
+					end
+					obj.Enabled = false
+				elseif obj:IsA("PostEffect") or obj:IsA("Atmosphere") then
+					if PERF_SAVED_PARTS[obj] == nil then
+						PERF_SAVED_PARTS[obj] = obj.Enabled
+					end
+					obj.Enabled = false
+				elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic and obj.Material ~= Enum.Material.Neon then
+					if PERF_SAVED_PARTS[obj] == nil then
+						PERF_SAVED_PARTS[obj] = obj.Material
+					end
+					obj.Material = Enum.Material.SmoothPlastic
+				end
+			end
+			if setfpscap then
+				pcall(setfpscap, 240)
+			end
+			pcall(applyFastFlags, "HighFPS")
+		else
+			if PERF_SAVED_LIGHTING then
+				pcall(function()
+					Lighting.GlobalShadows = PERF_SAVED_LIGHTING.GlobalShadows
+					Lighting.FogEnd = PERF_SAVED_LIGHTING.FogEnd
+					Lighting.Brightness = PERF_SAVED_LIGHTING.Brightness
+					if PERF_SAVED_LIGHTING.EnvironmentSpecularScale then Lighting.EnvironmentSpecularScale = PERF_SAVED_LIGHTING.EnvironmentSpecularScale end
+					if PERF_SAVED_LIGHTING.EnvironmentDiffuseScale then Lighting.EnvironmentDiffuseScale = PERF_SAVED_LIGHTING.EnvironmentDiffuseScale end
+				end)
+			end
+			local terrain = workspace:FindFirstChildOfClass("Terrain")
+			if terrain and PERF_SAVED_TERRAIN then
+				pcall(function()
+					terrain.WaterWaveSize = PERF_SAVED_TERRAIN.WaterWaveSize
+					terrain.WaterReflectance = PERF_SAVED_TERRAIN.WaterReflectance
+					terrain.WaterTransparency = PERF_SAVED_TERRAIN.WaterTransparency
+				end)
+			end
+			for obj, prev in pairs(PERF_SAVED_PARTS) do
+				if obj and obj.Parent then
+					pcall(function()
+						if typeof(prev) == "boolean" then
+							obj.Enabled = prev
+						else
+							obj.Material = prev
+						end
+					end)
+				end
+			end
+			table.clear(PERF_SAVED_PARTS)
+			pcall(restoreFastFlags)
+		end
+	end
+
+	-- ==========================================
+	-- TIMESKIP HINTO BAR LOCK (NON-FREEZING)
+	-- ==========================================
+	local function stopHintoBarLock()
+		HINTO_BAR_LOCK_ENABLED = false
+		if hintoBarConn then
+			hintoBarConn:Disconnect()
+			hintoBarConn = nil
+		end
+		local _, hum, hrp = getCharacterParts()
+		if hrp and hrp.Anchored then
+			hrp.Anchored = false
+		end
+		if hum and hum.Parent then
+			if hintoSavedWalkSpeed then hum.WalkSpeed = hintoSavedWalkSpeed end
+			if hintoSavedJumpPower then hum.JumpPower = hintoSavedJumpPower end
+			hum.AutoRotate = true
+		end
+		hintoSavedWalkSpeed = nil
+		hintoSavedJumpPower = nil
+		clearFreezeMarker()
+	end
+
+	local function findHintoBarObjects()
+		local found = {}
+		local sources = { LocalPlayer:FindFirstChild("PlayerGui"), CoreGui }
+		for _, root in ipairs(sources) do
+			if root then
+				for _, d in ipairs(root:GetDescendants()) do
+					local n = d.Name:lower()
+					if (n:find("hinto", 1, true) or n:find("bar", 1, true) or n:find("meter", 1, true) or n:find("charge", 1, true) or n:find("flow", 1, true)) then
+						if d:IsA("NumberValue") or d:IsA("IntValue") then
+							table.insert(found, d)
+						elseif d:IsA("GuiObject") and d.Parent and (d.Parent.Name:lower():find("hinto", 1, true) or n:find("hinto", 1, true)) then
+							table.insert(found, d)
+						end
+					end
+				end
+			end
+		end
+		return found
+	end
+
+	local function startHintoBarLock()
+		stopFreeze("HINTO_BAR_LOCK")
+		local _, hum, hrp = getCharacterParts()
+		if hrp and hrp.Anchored then
+			hrp.Anchored = false
+		end
+		if hum then
+			hintoSavedWalkSpeed = hum.WalkSpeed
+			hintoSavedJumpPower = hum.JumpPower
+			hum.AutoRotate = true
+		end
+		HINTO_BAR_LOCK_ENABLED = true
+		if hintoBarConn then hintoBarConn:Disconnect() end
+		local targets = findHintoBarObjects()
+		hintoBarConn = RunService.Heartbeat:Connect(function()
+			if not HINTO_BAR_LOCK_ENABLED then return end
+			local char, h, root = getCharacterParts()
+			if root and root.Anchored then
+				root.Anchored = false
+			end
+			if h then
+				h.AutoRotate = true
+				if BOOST_ACTIVE then
+					h.WalkSpeed = SPEED_BOOST
+					h.JumpPower = JUMP_BOOST
+				elseif hintoSavedWalkSpeed and h.WalkSpeed == 0 then
+					h.WalkSpeed = hintoSavedWalkSpeed
+				end
+			end
+			for _, obj in ipairs(targets) do
+				if obj and obj.Parent then
+					pcall(function()
+						if obj:IsA("NumberValue") or obj:IsA("IntValue") then
+							obj.Value = HINTO_BAR_TARGET
+						elseif obj:IsA("Frame") or obj:IsA("ImageLabel") then
+							local ratio = math.clamp(HINTO_BAR_TARGET / 100, 0, 1)
+							obj.Size = UDim2.new(ratio, 0, obj.Size.Y.Scale, obj.Size.Y.Offset)
+						end
+					end)
+				end
+			end
+		end)
+		return #targets
+	end
+
+	-- ==========================================
+	-- AUTO CORNER (SANJU / TIMESKIP HINTO)
+	-- ==========================================
+	local function getCornerTargets()
+		local hrp = getHRP()
+		if not hrp then return {} end
+		local baseY = hrp.Position.Y
+		local r = AUTO_CORNER_RADIUS
+		return {
+			Vector3.new(r, baseY, r),
+			Vector3.new(-r, baseY, r),
+			Vector3.new(r, baseY, -r),
+			Vector3.new(-r, baseY, -r),
+		}
+	end
+
+	local function runAutoCorner(now)
+		if not AUTO_CORNER_ENABLED then return end
+		if now - lastAutoCornerTick < AUTO_CORNER_COOLDOWN then return end
+		local char, hum, hrp = getCharacterParts()
+		if not char or not hum or not hrp or hrp.Anchored then return end
+		local ball = getNearestBall()
+		local corners = getCornerTargets()
+		local best = corners[1]
+		if ball and ball:IsA("BasePart") then
+			local bestScore = -math.huge
+			for _, c in ipairs(corners) do
+				local score = (c - ball.Position).Magnitude - (c - hrp.Position).Magnitude * 0.25
+				if score > bestScore then
+					bestScore = score
+					best = c
+				end
+			end
+		end
+		lastAutoCornerTick = now
+		local styleMode = AUTO_CORNER_STYLE
+		if styleMode == "Auto" then
+			styleMode = (lastFoundStyle:lower():find("hinto", 1, true) and "Timeskip Hinto") or "Sanju"
+		end
+		pcall(function()
+			if styleMode == "Timeskip Hinto" then
+				local dir = (best - hrp.Position)
+				if dir.Magnitude > 1 then
+					local flat = Vector3.new(dir.X, 0, dir.Z).Unit
+					hrp.AssemblyLinearVelocity = flat * 78 + Vector3.new(0, math.max(hrp.AssemblyLinearVelocity.Y, 18), 0)
+				end
+			else
+				hum:MoveTo(best)
+			end
+		end)
+		if HINTO_BAR_LOCK_ENABLED and hrp.Anchored then
+			hrp.Anchored = false
+			hum.AutoRotate = true
+		end
+	end
+
+ (BOOSTS, VBL, ESP, FREEZE)
 	-- ==========================================
 	local function applyBoosts()
 		local char, hum = getCharacterParts()
@@ -499,6 +754,8 @@ local function startLocalHub()
 
 	local function updateBallESP()
 		if not BALL_ESP_ENABLED then
+			stopHintoBarLock()
+			applyPerformanceMode(false)
 			clearBallESP()
 			return
 		end
@@ -821,7 +1078,7 @@ local function startLocalHub()
 	makeSectionHeader(pageCharacter, "CHARACTER  —  Desync / FFlags  |  Serve  |  TSH  |  Movement", 1)
 	do
 		local charPanel = Instance.new("Frame")
-		charPanel.Size = UDim2.new(1, 0, 0, 126)
+		charPanel.Size = UDim2.new(1, 0, 0, 162)
 		charPanel.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
 		charPanel.LayoutOrder = 2
 		charPanel.Parent = pageCharacter
@@ -860,9 +1117,44 @@ local function startLocalHub()
 			startFreeze()
 		end)
 
+		local perfBtn = makeToggle(charPanel, 92, "Perf Mode", PERF_MODE_ENABLED, function(s)
+			PERF_MODE_ENABLED = s
+			applyPerformanceMode(s)
+		end)
+		perfBtn.Position = UDim2.new(0, 8, 0, 92)
+		perfBtn.Size = UDim2.new(0.32, -6, 0, 30)
+
+		local cornerBtn = makeToggle(charPanel, 92, "Auto Corner", AUTO_CORNER_ENABLED, function(s)
+			AUTO_CORNER_ENABLED = s
+		end)
+		cornerBtn.Position = UDim2.new(0.34, -4, 0, 92)
+		cornerBtn.Size = UDim2.new(0.32, -6, 0, 30)
+
+		local hintoLockBtn = Instance.new("TextButton")
+		hintoLockBtn.Size = UDim2.new(0.32, -6, 0, 30)
+		hintoLockBtn.Position = UDim2.new(0.68, -2, 0, 92)
+		hintoLockBtn.BackgroundColor3 = Color3.fromRGB(65, 115, 200)
+		hintoLockBtn.Text = "Hinto Lock: OFF"
+		hintoLockBtn.TextColor3 = Color3.new(1, 1, 1)
+		hintoLockBtn.Font = Enum.Font.GothamBold
+		hintoLockBtn.TextSize = 11
+		hintoLockBtn.Parent = charPanel
+		Instance.new("UICorner", hintoLockBtn).CornerRadius = UDim.new(0, 7)
+		hintoLockBtn.MouseButton1Click:Connect(function()
+			if HINTO_BAR_LOCK_ENABLED then
+				stopHintoBarLock()
+				hintoLockBtn.Text = "Hinto Lock: OFF"
+				hintoLockBtn.BackgroundColor3 = Color3.fromRGB(65, 115, 200)
+			else
+				local count = startHintoBarLock()
+				hintoLockBtn.Text = "Hinto Lock: ON (" .. tostring(count) .. ")"
+				hintoLockBtn.BackgroundColor3 = Color3.fromRGB(45, 150, 90)
+			end
+		end)
+
 		local charInfo = Instance.new("TextLabel")
 		charInfo.Size = UDim2.new(1, -16, 0, 28)
-		charInfo.Position = UDim2.fromOffset(8, 90)
+		charInfo.Position = UDim2.fromOffset(8, 128)
 		charInfo.BackgroundTransparency = 1
 		charInfo.TextXAlignment = Enum.TextXAlignment.Left
 		charInfo.TextColor3 = Color3.fromRGB(175, 198, 226)
@@ -1429,6 +1721,7 @@ local function startLocalHub()
 				pcall(updateBalls)
 			end
 			pcall(runVBLAssists, now)
+			pcall(runAutoCorner, now)
 		end
 
 		if BOOST_ACTIVE and not CHARGING then
