@@ -94,6 +94,23 @@ status.TextSize = 11
 status.TextXAlignment = Enum.TextXAlignment.Left
 status.Parent = frame
 
+local fillBtn = Instance.new("TextButton")
+fillBtn.Size = UDim2.fromOffset(74, 20)
+fillBtn.Position = UDim2.new(1, -86, 0, 91)
+fillBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
+fillBtn.Text = "Paste Key"
+fillBtn.TextColor3 = Color3.fromRGB(165, 205, 255)
+fillBtn.Font = Enum.Font.GothamBold
+fillBtn.TextSize = 10
+fillBtn.ZIndex = 10
+fillBtn.Parent = frame
+Instance.new("UICorner", fillBtn).CornerRadius = UDim.new(0, 5)
+fillBtn.MouseButton1Click:Connect(function()
+	box.Text = VALID_KEY
+	status.Text = "Key filled. Tap Unlock & Load"
+	status.TextColor3 = Color3.fromRGB(170, 215, 255)
+end)
+
 local submit = Instance.new("TextButton")
 submit.Size = UDim2.new(1, -24, 0, 36)
 submit.Position = UDim2.fromOffset(12, 122)
@@ -102,6 +119,11 @@ submit.Text = "Unlock & Load"
 submit.TextColor3 = Color3.new(1, 1, 1)
 submit.Font = Enum.Font.GothamBold
 submit.TextSize = 13
+submit.ZIndex = 10
+box.ZIndex = 10
+frame.ZIndex = 5
+submit.Active = true
+box.Active = true
 submit.Parent = frame
 Instance.new("UICorner", submit).CornerRadius = UDim.new(0, 7)
 
@@ -114,7 +136,15 @@ local function runHub()
 	task.wait(0.15)
 	keyGui:Destroy()
 	local ok, err = pcall(function()
-		loadstring(game:HttpGet(SCRIPT_URL))()
+		local body = game:HttpGet(SCRIPT_URL)
+		if type(body) ~= "string" or #body < 50 then
+			error("Empty remote body")
+		end
+		local fn = loadstring(body)
+		if type(fn) ~= "function" then
+			error("loadstring failed")
+		end
+		fn()
 	end)
 	if not ok then
 		warn("GenHub remote load failed, running local fallback:", err)
@@ -1466,12 +1496,25 @@ local parentGui = resolveParentGui()
 	end
 end
 
-submit.MouseButton1Click:Connect(function()
-	local entered = box.Text:match("^%s*(.-)%s*$")
+local function normalizeKey(s)
+	return tostring(s or ""):gsub("%c", ""):match("^%s*(.-)%s*$"):upper()
+end
+
+local function tryUnlock()
+	if unlocked then return end
+	local entered = normalizeKey(box.Text)
 	if entered == VALID_KEY then
 		runHub()
 	else
-		status.Text = "Invalid key"
+		status.Text = "Invalid key (got: " .. entered .. ")"
 		status.TextColor3 = Color3.fromRGB(255, 95, 95)
+	end
+end
+
+submit.MouseButton1Click:Connect(tryUnlock)
+submit.Activated:Connect(tryUnlock)
+box.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		tryUnlock()
 	end
 end)
