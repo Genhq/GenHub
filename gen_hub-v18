@@ -60,6 +60,18 @@ local FLAGS = G.GENHUB_FLAGS or {
 	abilityAuto = false,
 	styles = "sanju, Timeskip Kyamo, Timeskip Hinto",
 	abilities = "Extra Touch, Magnetic Pull, Shield Breaker",
+	-- Ultimate VBL Open-Source Additions
+	autoJumpSpike = false,
+	jumpHeightOffset = 10,
+	autoAimServe = false,
+	ballTracer = true,
+	ballHUD = true,
+	courtViz = false,
+	fovBoost = false,
+	targetFOV = 95,
+	potatoTextures = false,
+	autoCourtPos = false,
+	courtRole = "Spiker",
 }
 G.GENHUB_FLAGS = FLAGS
 
@@ -189,22 +201,26 @@ local lastFoundStyle = "None"
 
 local function isBall(obj)
 	if not obj or not obj:IsA("BasePart") then return false end
+	if obj:FindFirstAncestorOfClass("Model") and obj:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid") then
+		return false
+	end
 	local n = obj.Name:lower()
-	return n:find("ball", 1, true) ~= nil or n:find("volleyball", 1, true) ~= nil
+	if n:find("ball", 1, true) or n:find("volleyball", 1, true) or n == "vb" then
+		return true
+	end
+	if obj.Shape == Enum.PartType.Ball and obj.Size.Magnitude < 12 and not obj.Anchored then
+		return true
+	end
+	return false
 end
 
 local function rebuildBallCache()
 	table.clear(cachedBalls)
 	table.clear(ballSet)
-	local containers = { workspace:FindFirstChild("Balls"), workspace:FindFirstChild("Game"), workspace }
-	for _, c in ipairs(containers) do
-		if c then
-			for _, obj in ipairs(c:GetDescendants()) do
-				if isBall(obj) and not ballSet[obj] then
-					ballSet[obj] = true
-					table.insert(cachedBalls, obj)
-				end
-			end
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if isBall(obj) and not ballSet[obj] then
+			ballSet[obj] = true
+			table.insert(cachedBalls, obj)
 		end
 	end
 end
@@ -349,20 +365,31 @@ local function getOwnCornerTarget(hrpPos, ball, now)
 	return ((c1 - hrpPos).Magnitude < (c2 - hrpPos).Magnitude) and c1 or c2
 end
 
+local lastCacheRebuild = 0
 local function getNearestBall()
+	local now = os.clock()
+	if #cachedBalls == 0 or (now - lastCacheRebuild >= 2.5) then
+		lastCacheRebuild = now
+		rebuildBallCache()
+	end
 	local _, _, hrp = getCharParts()
 	if not hrp then return nil, math.huge end
 	local best, bestDist = nil, math.huge
+	local fallback, fallbackDist = nil, math.huge
 	for i = #cachedBalls, 1, -1 do
 		local obj = cachedBalls[i]
 		if not obj or not obj.Parent then
 			table.remove(cachedBalls, i)
-		elseif not obj.Anchored then
+		else
 			local d = (obj.Position - hrp.Position).Magnitude
-			if d < bestDist then bestDist = d; best = obj end
+			if not obj.Anchored then
+				if d < bestDist then bestDist = d; best = obj end
+			else
+				if d < fallbackDist then fallbackDist = d; fallback = obj end
+			end
 		end
 	end
-	return best, bestDist
+	return best or fallback, best and bestDist or fallbackDist
 end
 
 local function restoreBalls()
@@ -402,7 +429,8 @@ local function updateBalls()
 				box.Name = "GenHub_BallBox"
 				box.Adornee = obj
 				box.LineThickness = 0.05
-				box.Parent = workspace.CurrentCamera
+				local okP = pcall(function() box.Parent = workspace.CurrentCamera end)
+				if not okP then pcall(function() box.Parent = game:GetService("CoreGui") end) end
 				hbBoxes[obj] = box
 			end
 			box.Color3 = col
@@ -424,24 +452,33 @@ local function updateBallESP()
 		local obj = cachedBalls[i]
 		if not obj or not obj.Parent then
 			table.remove(cachedBalls, i)
-		elseif not espCache[obj] or not espCache[obj].Parent then
-			local bb = Instance.new("BillboardGui")
-			bb.Name = "GenHub_BallESP"
-			bb.Size = UDim2.fromOffset(76, 20)
-			bb.StudsOffset = Vector3.new(0, 3, 0)
-			bb.AlwaysOnTop = true
-			bb.Parent = obj
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundColor3 = Color3.fromRGB(16, 22, 36)
-			lbl.BackgroundTransparency = 0.25
-			lbl.TextColor3 = Color3.fromRGB(130, 215, 255)
-			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 11
-			lbl.Text = "BALL"
-			lbl.Parent = bb
-			Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
-			espCache[obj] = bb
+		else
+			local bb = espCache[obj]
+			if not bb or not bb.Parent then
+				bb = Instance.new("BillboardGui")
+				bb.Name = "GenHub_BallESP"
+				bb.Size = UDim2.fromOffset(92, 20)
+				bb.StudsOffset = Vector3.new(0, 3, 0)
+				bb.AlwaysOnTop = true
+				bb.Parent = obj
+				local lbl = Instance.new("TextLabel")
+				lbl.Name = "Label"
+				lbl.Size = UDim2.fromScale(1, 1)
+				lbl.BackgroundColor3 = Color3.fromRGB(16, 22, 36)
+				lbl.BackgroundTransparency = 0.25
+				lbl.TextColor3 = Color3.fromRGB(130, 215, 255)
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextSize = 11
+				lbl.Text = "BALL"
+				lbl.Parent = bb
+				Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+				espCache[obj] = bb
+			end
+			local _, _, hrp = getCharParts()
+			local lbl = bb:FindFirstChild("Label")
+			if lbl and hrp then
+				lbl.Text = string.format("BALL %.0fm", (obj.Position - hrp.Position).Magnitude)
+			end
 		end
 	end
 end
@@ -575,7 +612,11 @@ local function loadConfig()
 	pcall(function()
 		local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
 		if type(data) == "table" then
-			for k, v in pairs(data) do FLAGS[k] = v end
+			for k, v in pairs(data) do
+				if FLAGS[k] ~= nil and type(v) == type(FLAGS[k]) then
+					FLAGS[k] = v
+				end
+			end
 		end
 	end)
 end
@@ -677,6 +718,88 @@ local function matchesTarget(current, targets)
 	return false
 end
 
+-- Open-source VBL additions: Tracer Beam, Court Visualizer, Remote Scanner, FOV
+local tracerBeam, tracerA0, tracerA1
+local courtBoxPart
+local lastRemoteDump = "None"
+local origFOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70
+
+local function clearTracer()
+	if tracerBeam then pcall(function() tracerBeam:Destroy() end); tracerBeam = nil end
+	if tracerA0 then pcall(function() tracerA0:Destroy() end); tracerA0 = nil end
+	if tracerA1 then pcall(function() tracerA1:Destroy() end); tracerA1 = nil end
+end
+
+local function updateTracer(hrp, ball)
+	if not FLAGS.ballTracer or not hrp or not ball or not ball.Parent then clearTracer(); return end
+	pcall(function()
+		local a0 = hrp:FindFirstChild("GenHub_A0") or Instance.new("Attachment")
+		a0.Name = "GenHub_A0"; a0.Parent = hrp
+		local a1 = ball:FindFirstChild("GenHub_A1") or Instance.new("Attachment")
+		a1.Name = "GenHub_A1"; a1.Parent = ball
+		tracerA0, tracerA1 = a0, a1
+		if not tracerBeam or not tracerBeam.Parent then
+			tracerBeam = Instance.new("Beam")
+			tracerBeam.Name = "GenHub_BallTracer"
+			tracerBeam.Width0 = 0.14; tracerBeam.Width1 = 0.14
+			tracerBeam.FaceCamera = true
+			tracerBeam.LightEmission = 0.7
+			tracerBeam.Color = ColorSequence.new((HB_COLORS[FLAGS.hbColorIdx] or HB_COLORS[1]).Color)
+			tracerBeam.Parent = workspace.CurrentCamera
+		end
+		tracerBeam.Attachment0 = a0
+		tracerBeam.Attachment1 = a1
+	end)
+end
+
+local function clearCourtViz()
+	if courtBoxPart then pcall(function() courtBoxPart:Destroy() end); courtBoxPart = nil end
+end
+
+local function updateCourtViz(now)
+	if not FLAGS.courtViz then clearCourtViz(); return end
+	local b = getCourtBounds(now)
+	pcall(function()
+		if not courtBoxPart or not courtBoxPart.Parent then
+			courtBoxPart = Instance.new("Part")
+			courtBoxPart.Name = "GenHub_CourtViz"
+			courtBoxPart.Anchored = true; courtBoxPart.CanCollide = false
+			courtBoxPart.Material = Enum.Material.ForceField
+			courtBoxPart.Color = Color3.fromRGB(115, 130, 255)
+			courtBoxPart.Transparency = 0.78
+			courtBoxPart.Parent = workspace
+		end
+		courtBoxPart.Size = Vector3.new(b.halfX * 2, 0.25, b.halfZ * 2)
+		courtBoxPart.Position = Vector3.new(b.center.X, b.center.Y + 0.15, b.center.Z)
+	end)
+end
+
+local function scanVBLRemotes()
+	local found = {}
+	for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+		if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+			local n = obj.Name:lower()
+			if n:find("spike") or n:find("serve") or n:find("tilt") or n:find("spin") or n:find("block") or n:find("set") or n:find("keybind") then
+				table.insert(found, obj.Name)
+			end
+		end
+	end
+	lastRemoteDump = (#found > 0) and table.concat(found, ", ") or "No VBL remotes found"
+	return #found
+end
+
+local function applyPotatoTextures(enable)
+	pcall(function()
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("Decal") or obj:IsA("Texture") then
+				obj.Transparency = enable and 1 or 0
+			elseif obj:IsA("BasePart") and enable then
+				obj.Material = Enum.Material.SmoothPlastic
+			end
+		end
+	end)
+end
+
 -- WindUI Tabs
 local CourtTab = Window:Tab({ Title = "Court", Icon = "lucide:zap" })
 CourtTab:Toggle({ Title = "Corner Spike", Value = FLAGS.cornerSpike, Callback = function(v) FLAGS.cornerSpike = v end })
@@ -700,10 +823,21 @@ CourtTab:Toggle({ Title = "Auto Block", Value = FLAGS.autoBlock, Callback = func
 CourtTab:Toggle({ Title = "Auto Set", Value = FLAGS.autoSet, Callback = function(v) FLAGS.autoSet = v end })
 CourtTab:Toggle({ Title = "Auto Dive", Value = FLAGS.autoDive, Callback = function(v) FLAGS.autoDive = v end })
 CourtTab:Toggle({ Title = "Speed / Jump Boost", Value = FLAGS.speedJumpBoost, Callback = function(v) FLAGS.speedJumpBoost = v end })
+CourtTab:Toggle({ Title = "Auto Jump + Spike Timing", Value = FLAGS.autoJumpSpike, Callback = function(v) FLAGS.autoJumpSpike = v end })
+CourtTab:Slider({ Title = "Jump Timing Height", Step = 1, Value = { Min = 4, Max = 24, Default = FLAGS.jumpHeightOffset }, Callback = function(v) FLAGS.jumpHeightOffset = v end })
+CourtTab:Toggle({ Title = "Auto Aim Serve", Value = FLAGS.autoAimServe, Callback = function(v) FLAGS.autoAimServe = v end })
+CourtTab:Toggle({ Title = "Auto Court Role Pos", Value = FLAGS.autoCourtPos, Callback = function(v) FLAGS.autoCourtPos = v end })
+CourtTab:Dropdown({
+	Title = "Court Role",
+	Values = { "Spiker", "Setter", "Libero", "Blocker" },
+	Value = tostring(FLAGS.courtRole or "Spiker"),
+	Callback = function(v) FLAGS.courtRole = tostring(v or "Spiker") end,
+})
 
 local VisualTab = Window:Tab({ Title = "Visuals", Icon = "lucide:eye" })
 VisualTab:Toggle({ Title = "Ball Hitbox", Value = FLAGS.hitbox, Callback = function(v) FLAGS.hitbox = v; if not v then restoreBalls() end end })
 VisualTab:Slider({ Title = "Hitbox Size", Step = 1, Value = { Min = 4, Max = 20, Default = FLAGS.ballSize }, Callback = function(v) FLAGS.ballSize = v end })
+VisualTab:Slider({ Title = "Hitbox Transparency", Step = 0.05, Value = { Min = 0, Max = 0.95, Default = FLAGS.hbTransp }, Callback = function(v) FLAGS.hbTransp = v end })
 VisualTab:Dropdown({
 	Title = "Hitbox Color",
 	Values = { "Nebula Blue", "Supernova Red", "Aurora Mint", "Solar Gold", "Void Violet", "Ion Cyan" },
@@ -741,12 +875,36 @@ end })
 VisualTab:Toggle({ Title = "Anti-AFK", Value = FLAGS.antiAFK, Callback = function(v) FLAGS.antiAFK = v end })
 VisualTab:Toggle({ Title = "Auto Join Team", Value = FLAGS.autoJoinTeam, Callback = function(v) FLAGS.autoJoinTeam = v end })
 VisualTab:Input({ Title = "Team Name (or Auto)", Value = FLAGS.teamName, Callback = function(v) local t = tostring(v or ""):match("^%s*(.-)%s*$"); FLAGS.teamName = (t ~= "" and t) or "Auto" end })
+VisualTab:Toggle({ Title = "Ball Tracer Beam", Value = FLAGS.ballTracer, Callback = function(v) FLAGS.ballTracer = v; if not v then clearTracer() end end })
+VisualTab:Toggle({ Title = "Court Bounds Viz", Value = FLAGS.courtViz, Callback = function(v) FLAGS.courtViz = v; if not v then clearCourtViz() end end })
+VisualTab:Toggle({ Title = "Camera FOV Boost", Value = FLAGS.fovBoost, Callback = function(v)
+	FLAGS.fovBoost = v
+	pcall(function()
+		if workspace.CurrentCamera then
+			workspace.CurrentCamera.FieldOfView = v and FLAGS.targetFOV or origFOV
+		end
+	end)
+end })
+VisualTab:Slider({ Title = "Target FOV", Step = 1, Value = { Min = 70, Max = 120, Default = FLAGS.targetFOV }, Callback = function(v)
+	FLAGS.targetFOV = v
+	if FLAGS.fovBoost and workspace.CurrentCamera then
+		pcall(function() workspace.CurrentCamera.FieldOfView = v end)
+	end
+end })
+VisualTab:Toggle({ Title = "Potato Textures (FPS)", Value = FLAGS.potatoTextures, Callback = function(v) FLAGS.potatoTextures = v; applyPotatoTextures(v) end })
 
 local SpinTab = Window:Tab({ Title = "Spins", Icon = "lucide:rotate-cw" })
 SpinTab:Input({ Title = "Target Styles", Value = FLAGS.styles, Callback = function(v) FLAGS.styles = v end })
 SpinTab:Input({ Title = "Target Abilities", Value = FLAGS.abilities, Callback = function(v) FLAGS.abilities = v end })
 SpinTab:Toggle({ Title = "Auto Style", Value = FLAGS.styleAuto, Callback = function(v) FLAGS.styleAuto = v end })
 SpinTab:Toggle({ Title = "Auto Ability", Value = FLAGS.abilityAuto, Callback = function(v) FLAGS.abilityAuto = v end })
+SpinTab:Button({
+	Title = "Scan VBL Remotes",
+	Callback = function()
+		local count = scanVBLRemotes()
+		WindUI:Notify({ Title = "Remote Scan", Content = "Found " .. tostring(count) .. " VBL remotes", Duration = 3 })
+	end,
+})
 SpinTab:Button({
 	Title = "Roll Back Data (Click to Arm)",
 	Callback = function()
@@ -764,6 +922,7 @@ SpinTab:Button({
 
 local hbConn, spinTask
 local SysTab = Window:Tab({ Title = "System", Icon = "lucide:settings" })
+SysTab:Input({ Title = "UI Toggle Key", Value = FLAGS.uiToggleKey, Callback = function(v) local t = tostring(v or "M"):upper():gsub("^%s*(.-)%s*$", "%1"); FLAGS.uiToggleKey = (t ~= "" and t) or "M" end })
 SysTab:Button({ Title = "Save Config", Callback = function() saveConfig(); WindUI:Notify({ Title = "Gen Hub v16", Content = "Config saved", Duration = 2 }) end })
 SysTab:Button({ Title = "Rejoin Server", Callback = function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end })
 SysTab:Button({ Title = "Server Hop", Callback = function()
@@ -782,7 +941,7 @@ SysTab:Button({ Title = "Server Hop", Callback = function()
 end })
 SysTab:Button({ Title = "Unload & Cleanup", Callback = function()
 	FLAGS.cornerSpike = false; FLAGS.autoCorner = false; FLAGS.hitbox = false; FLAGS.tshLock = false; FLAGS.styleAuto = false; FLAGS.abilityAuto = false
-	saveConfig(); clearPred(); clearBallESP(); restoreBalls()
+	saveConfig(); clearPred(); clearBallESP(); clearTracer(); clearCourtViz(); restoreBalls()
 	if descAddConn then descAddConn:Disconnect() end
 	if descRemConn then descRemConn:Disconnect() end
 	if keybindConn then keybindConn:Disconnect(); keybindConn = nil end
@@ -831,7 +990,7 @@ local lastScan, lastSpike, lastAssist, lastCorner, lastAfk = 0, 0, 0, 0, 0
 hbConn = RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	if FLAGS.tshLock then lockTSHBar(now) end
-	local tickInterval = FLAGS.perfMode and 0.34 or 0.24
+	local tickInterval = FLAGS.perfMode and 0.14 or 0.08
 	if now - lastScan < tickInterval then return end
 	lastScan = now
 
@@ -845,13 +1004,39 @@ hbConn = RunService.Heartbeat:Connect(function()
 	if FLAGS.speedJumpBoost and hum then
 		pcall(function()
 			hum.WalkSpeed = FLAGS.walkSpeed
+			hum.UseJumpPower = true
 			hum.JumpPower = FLAGS.jumpPower
 		end)
 	end
 
 	local ball, dist = getNearestBall()
+	pcall(updateCourtViz, now)
+	if FLAGS.fovBoost and workspace.CurrentCamera then
+		pcall(function() workspace.CurrentCamera.FieldOfView = FLAGS.targetFOV end)
+	end
 	if ball then
 		pcall(updatePred, ball)
+		pcall(updateTracer, hrp, ball)
+
+		if FLAGS.autoJumpSpike and hum and ball.Position.Y >= (hrp.Position.Y + FLAGS.jumpHeightOffset * 0.45) and dist <= 18 then
+			pcall(function()
+				if hum:GetState() ~= Enum.HumanoidStateType.Jumping and hum:GetState() ~= Enum.HumanoidStateType.Freefall then
+					hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
+			end)
+		end
+		if FLAGS.autoAimServe and dist <= 14 and (now - lastAssist >= 0.35) then
+			lastAssist = now
+			local corner = pickTiltCorner(ball.Position, hrp.Position, now)
+			local delta = Vector3.new(corner.X - ball.Position.X, 0, corner.Z - ball.Position.Z)
+			local dir = (delta.Magnitude > 0.1) and delta.Unit or hrp.CFrame.LookVector
+			local s = math.clamp(FLAGS.servePower / 100, 0.2, 1.5)
+			pcall(function()
+				local v = dir * (120 * s) + Vector3.new(0, 74 * s, 0)
+				ball.AssemblyLinearVelocity = v
+				ball.Velocity = v
+			end)
+		else
 
 		if FLAGS.maxServe and dist <= 12.5 and (now - lastAssist >= 0.35) then
 			lastAssist = now
@@ -895,38 +1080,56 @@ hbConn = RunService.Heartbeat:Connect(function()
 					end
 				end)
 			end
-		elseif (FLAGS.autoReceive or FLAGS.autoBlock or FLAGS.autoSet or FLAGS.autoDive) and (now - lastAssist >= 0.25) then
+		elseif (FLAGS.autoReceive or FLAGS.autoBlock or FLAGS.autoSet or FLAGS.autoDive) and (now - lastAssist >= 0.18) then
 			local b = getCourtBounds(now)
-			if FLAGS.autoReceive and dist <= 16 and ball.AssemblyLinearVelocity.Y < -10 then
+			if FLAGS.autoReceive and dist <= 22 and ball.AssemblyLinearVelocity.Y < 5 then
 				lastAssist = now
 				pcall(function()
 					if hum then hum:MoveTo(Vector3.new(ball.Position.X, hrp.Position.Y, ball.Position.Z)) end
-					ball.AssemblyLinearVelocity = Vector3.new(0, 66, 0)
+					ball.AssemblyLinearVelocity = Vector3.new(0, 68, 0)
+					ball.Velocity = ball.AssemblyLinearVelocity
 				end)
-			elseif FLAGS.autoSet and dist <= 14 and ball.AssemblyLinearVelocity.Y < 8 then
+			elseif FLAGS.autoSet and dist <= 20 then
 				lastAssist = now
 				pcall(function()
 					local toNet = b.center - ball.Position
 					local flat = Vector3.new(toNet.X, 0, toNet.Z)
 					local dir = (flat.Magnitude > 0.5) and flat.Unit or Vector3.zero
-					ball.AssemblyLinearVelocity = dir * 18 + Vector3.new(0, 76, 0)
+					local v = dir * 20 + Vector3.new(0, 78, 0)
+					ball.AssemblyLinearVelocity = v
+					ball.Velocity = v
 				end)
-			elseif FLAGS.autoDive and dist <= 19 and ball.Position.Y < 6.5 then
+			elseif FLAGS.autoDive and dist <= 26 and ball.Position.Y < 10 then
 				lastAssist = now
 				pcall(function()
 					local d = Vector3.new(ball.Position.X - hrp.Position.X, 0, ball.Position.Z - hrp.Position.Z)
-					if d.Magnitude > 0.5 then hrp.AssemblyLinearVelocity = d.Unit * 62 + Vector3.new(0, 14, 0) end
+					if d.Magnitude > 0.5 then hrp.AssemblyLinearVelocity = d.Unit * 65 + Vector3.new(0, 16, 0) end
 				end)
-			elseif FLAGS.autoBlock and dist <= 11 and ball.AssemblyLinearVelocity.Magnitude > 35 then
+			elseif FLAGS.autoBlock and dist <= 18 then
 				lastAssist = now
 				pcall(function()
 					if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-					ball.AssemblyLinearVelocity = Vector3.new(-ball.AssemblyLinearVelocity.X * 0.4, 38, -ball.AssemblyLinearVelocity.Z * 0.4)
+					local v = Vector3.new(-ball.AssemblyLinearVelocity.X * 0.45, 42, -ball.AssemblyLinearVelocity.Z * 0.45)
+					ball.AssemblyLinearVelocity = v
+					ball.Velocity = v
 				end)
 			end
 		end
+		end
 	else
-		clearPred()
+		clearPred(); clearTracer()
+	end
+
+	if FLAGS.autoCourtPos and hum and ball and (now - lastCorner >= 0.22) then
+		lastCorner = now
+		local b = getCourtBounds(now)
+		local roleOffset = Vector3.zero
+		if FLAGS.courtRole == "Setter" then roleOffset = Vector3.new(0, 0, -4)
+		elseif FLAGS.courtRole == "Blocker" then roleOffset = Vector3.new(ball.Position.X - b.center.X, 0, 0) * 0.5
+		elseif FLAGS.courtRole == "Libero" then roleOffset = Vector3.new(0, 0, 8)
+		end
+		local posTarget = Vector3.new(b.center.X + roleOffset.X, hrp.Position.Y, b.center.Z + roleOffset.Z)
+		pcall(function() hum:MoveTo(posTarget) end)
 	end
 
 	if FLAGS.autoCorner and hum and (now - lastCorner >= 0.18) then
@@ -956,4 +1159,9 @@ hbConn = RunService.Heartbeat:Connect(function()
 	end
 end)
 
+pcall(function()
+	LocalPlayer.OnTeleport:Connect(function()
+		if getgenv then getgenv().GENHUB_V16_LOADED = false end
+	end)
+end)
 pcall(function() WindUI:Notify({ Title = "GEN HUB v16", Content = "Space Glass UI + All VBL features ready", Duration = 3 }) end)
