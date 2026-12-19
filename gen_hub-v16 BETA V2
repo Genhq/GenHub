@@ -105,33 +105,20 @@ local Window = WindUI:CreateWindow({
 	},
 })
 
--- One-shot Space Glass gradient + stroke pass (stops once styled)
+-- Safe Space Glass stroke accent only (never touches WindUI modal backdrops/dimmers)
 task.spawn(function()
 	local roots = { game:GetService("CoreGui"), LocalPlayer:FindFirstChild("PlayerGui") }
-	for _ = 1, 8 do
+	for _ = 1, 5 do
 		local styled = false
 		for _, root in ipairs(roots) do
 			if root then
 				for _, gui in ipairs(root:GetChildren()) do
-					if gui:IsA("ScreenGui") and (gui.Name:lower():find("wind") or gui:FindFirstChildWhichIsA("Frame", true)) then
+					if gui:IsA("ScreenGui") and gui.Name:lower():find("wind") then
 						for _, obj in ipairs(gui:GetDescendants()) do
-							if (obj:IsA("Frame") or obj:IsA("ScrollingFrame")) and obj.AbsoluteSize.X > 220 and obj.AbsoluteSize.Y > 140 then
-								obj.BackgroundTransparency = math.max(obj.BackgroundTransparency, 0.35)
-								if not obj:FindFirstChild("GenSpaceGrad") then
-									local grad = Instance.new("UIGradient")
-									grad.Name = "GenSpaceGrad"
-									grad.Rotation = 135
-									grad.Color = ColorSequence.new({
-										ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 10, 28)),
-										ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 16, 52)),
-										ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 24, 46)),
-									})
-									grad.Parent = obj
-								end
-								styled = true
-							elseif obj:IsA("UIStroke") then
+							if obj:IsA("UIStroke") and obj.Parent and obj.Parent.AbsoluteSize.X > 120 then
 								obj.Color = Color3.fromRGB(135, 160, 255)
 								obj.Transparency = 0.45
+								styled = true
 							end
 						end
 					end
@@ -139,7 +126,7 @@ task.spawn(function()
 			end
 		end
 		if styled then break end
-		task.wait(0.4)
+		task.wait(0.5)
 	end
 end)
 
@@ -515,16 +502,6 @@ local function setWindowVisible(state)
 			return
 		end
 	end)
-	local roots = { game:GetService("CoreGui"), LocalPlayer:FindFirstChild("PlayerGui") }
-	for _, root in ipairs(roots) do
-		if root then
-			for _, gui in ipairs(root:GetChildren()) do
-				if gui:IsA("ScreenGui") and (gui.Name:lower():find("wind") or gui:FindFirstChild("GenSpaceGrad", true)) then
-					gui.Enabled = state
-				end
-			end
-		end
-	end
 end
 
 local keybindConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
