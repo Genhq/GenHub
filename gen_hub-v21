@@ -151,7 +151,7 @@ end
 local Window
 local okWin, errWin = pcall(function()
 	Window = WindUI:CreateWindow({
-		Title = "GEN HUB v18",
+		Title = "GEN HUB v21",
 		Author = "Genhq",
 		Folder = "GenHub_VBL",
 		Transparent = true,
@@ -161,7 +161,7 @@ end)
 if not okWin or not Window then
 	pcall(function()
 		Window = WindUI:CreateWindow({
-			Title = "GEN HUB v18",
+			Title = "GEN HUB v21",
 			Folder = "GenHub_VBL",
 			Transparent = true,
 		})
@@ -172,6 +172,34 @@ if not Window then
 	warn("[GenHub v16] CreateWindow failed:", tostring(errWin))
 	return
 end
+
+-- UI Mount & Visibility Fix (keeps v18 key flow, ensures WindUI ScreenGui is visible & interactive)
+local function ensureWindUIVisible()
+	local roots = { LocalPlayer:FindFirstChild("PlayerGui") }
+	pcall(function() table.insert(roots, game:GetService("CoreGui")) end)
+	for _, root in ipairs(roots) do
+		if root then
+			for _, gui in ipairs(root:GetChildren()) do
+				if gui:IsA("ScreenGui") then
+					local nl = gui.Name:lower()
+					if nl:find("wind") or nl:find("genhub") or gui:FindFirstChildWhichIsA("Frame", true) then
+						if gui.DisplayOrder < 999 then gui.DisplayOrder = 999 end
+						gui.Enabled = true
+					end
+				end
+			end
+		end
+	end
+	pcall(function()
+		if Window then
+			if Window.Open then Window:Open() end
+			if Window.Show then Window:Show() end
+		end
+	end)
+end
+
+task.delay(0.35, ensureWindUIVisible)
+task.delay(1.2, ensureWindUIVisible)
 
 -- Safe Space Glass stroke accent only (never touches WindUI modal backdrops/dimmers)
 task.spawn(function()
@@ -1206,4 +1234,16 @@ pcall(function()
 		CourtTab:Select()
 	end
 end)
-pcall(function() WindUI:Notify({ Title = "GEN HUB v18", Content = "Space Glass UI + All VBL features ready", Duration = 3 }) end)
+pcall(ensureWindUIVisible)
+task.spawn(function()
+	for _ = 1, 5 do
+		task.wait(1)
+		pcall(ensureWindUIVisible)
+		pcall(function()
+			if CourtTab and CourtTab.Select and not KeyTab then
+				CourtTab:Select()
+			end
+		end)
+	end
+end)
+pcall(function() WindUI:Notify({ Title = "GEN HUB v21", Content = "UI fixed + v18 key ready", Duration = 3 }) end)
