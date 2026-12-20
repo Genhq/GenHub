@@ -138,25 +138,30 @@ pcall(function()
 	end
 end)
 
+-- Key gate check (supports saved key file so tabs never render empty after unlock)
+local KEY_FILE = "GenHub_v16_Key.txt"
+local function isKeyValid(k)
+	return tostring(k or ""):gsub("^%s*(.-)%s*$", "%1") == VALID_KEY
+end
+local savedKeyOk = false
+if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(KEY_FILE) then
+	pcall(function() savedKeyOk = isKeyValid(readfile(KEY_FILE)) end)
+end
+
 local Window
 local okWin, errWin = pcall(function()
 	Window = WindUI:CreateWindow({
-		Title = "GEN HUB v16",
-		Icon = "lucide:sparkles",
+		Title = "GEN HUB v18",
 		Author = "Genhq",
 		Folder = "GenHub_VBL",
 		Transparent = true,
 		Theme = "SpaceGlass",
-		KeySystem = {
-			Key = { VALID_KEY },
-			SaveKey = true,
-		},
 	})
 end)
 if not okWin or not Window then
 	pcall(function()
 		Window = WindUI:CreateWindow({
-			Title = "GEN HUB v16",
+			Title = "GEN HUB v18",
 			Folder = "GenHub_VBL",
 			Transparent = true,
 		})
@@ -800,8 +805,38 @@ local function applyPotatoTextures(enable)
 	end)
 end
 
--- WindUI Tabs
-local CourtTab = Window:Tab({ Title = "Court", Icon = "lucide:zap" })
+-- WindUI Tabs (built immediately so UI is never empty after unlock)
+local function makeTab(title, icon)
+	local okT, t = pcall(function() return Window:Tab({ Title = title, Icon = icon }) end)
+	if okT and t then return t end
+	return Window:Tab({ Title = title })
+end
+
+local unlocked = savedKeyOk
+local KeyTab
+if not unlocked then
+	KeyTab = makeTab("Key", "key")
+	local enteredKey = ""
+	KeyTab:Input({
+		Title = "Enter Key",
+		Placeholder = VALID_KEY,
+		Callback = function(v) enteredKey = tostring(v or "") end,
+	})
+	KeyTab:Button({
+		Title = "Unlock Gen Hub",
+		Callback = function()
+			if isKeyValid(enteredKey) then
+				unlocked = true
+				if typeof(writefile) == "function" then pcall(function() writefile(KEY_FILE, VALID_KEY) end) end
+				pcall(function() WindUI:Notify({ Title = "Unlocked", Content = "Key accepted! Reload or switch tabs.", Duration = 3 }) end)
+			else
+				pcall(function() WindUI:Notify({ Title = "Invalid Key", Content = "Expected: " .. VALID_KEY, Duration = 3 }) end)
+			end
+		end,
+	})
+end
+
+local CourtTab = makeTab("Court", "zap")
 CourtTab:Toggle({ Title = "Corner Spike", Value = FLAGS.cornerSpike, Callback = function(v) FLAGS.cornerSpike = v end })
 CourtTab:Toggle({ Title = "Auto Tilt (Curve + Spin)", Value = FLAGS.autoTilt, Callback = function(v) FLAGS.autoTilt = v end })
 CourtTab:Slider({ Title = "Tilt Curve", Step = 0.05, Value = { Min = 0.05, Max = 0.85, Default = FLAGS.tiltCurve }, Callback = function(v) FLAGS.tiltCurve = v end })
@@ -834,7 +869,7 @@ CourtTab:Dropdown({
 	Callback = function(v) FLAGS.courtRole = tostring(v or "Spiker") end,
 })
 
-local VisualTab = Window:Tab({ Title = "Visuals", Icon = "lucide:eye" })
+local VisualTab = makeTab("Visuals", "eye")
 VisualTab:Toggle({ Title = "Ball Hitbox", Value = FLAGS.hitbox, Callback = function(v) FLAGS.hitbox = v; if not v then restoreBalls() end end })
 VisualTab:Slider({ Title = "Hitbox Size", Step = 1, Value = { Min = 4, Max = 20, Default = FLAGS.ballSize }, Callback = function(v) FLAGS.ballSize = v end })
 VisualTab:Slider({ Title = "Hitbox Transparency", Step = 0.05, Value = { Min = 0, Max = 0.95, Default = FLAGS.hbTransp }, Callback = function(v) FLAGS.hbTransp = v end })
@@ -893,7 +928,7 @@ VisualTab:Slider({ Title = "Target FOV", Step = 1, Value = { Min = 70, Max = 120
 end })
 VisualTab:Toggle({ Title = "Potato Textures (FPS)", Value = FLAGS.potatoTextures, Callback = function(v) FLAGS.potatoTextures = v; applyPotatoTextures(v) end })
 
-local SpinTab = Window:Tab({ Title = "Spins", Icon = "lucide:rotate-cw" })
+local SpinTab = makeTab("Spins", "rotate-cw")
 SpinTab:Input({ Title = "Target Styles", Value = FLAGS.styles, Callback = function(v) FLAGS.styles = v end })
 SpinTab:Input({ Title = "Target Abilities", Value = FLAGS.abilities, Callback = function(v) FLAGS.abilities = v end })
 SpinTab:Toggle({ Title = "Auto Style", Value = FLAGS.styleAuto, Callback = function(v) FLAGS.styleAuto = v end })
@@ -921,7 +956,7 @@ SpinTab:Button({
 })
 
 local hbConn, spinTask
-local SysTab = Window:Tab({ Title = "System", Icon = "lucide:settings" })
+local SysTab = makeTab("System", "settings")
 SysTab:Input({ Title = "UI Toggle Key", Value = FLAGS.uiToggleKey, Callback = function(v) local t = tostring(v or "M"):upper():gsub("^%s*(.-)%s*$", "%1"); FLAGS.uiToggleKey = (t ~= "" and t) or "M" end })
 SysTab:Button({ Title = "Save Config", Callback = function() saveConfig(); WindUI:Notify({ Title = "Gen Hub v16", Content = "Config saved", Duration = 2 }) end })
 SysTab:Button({ Title = "Rejoin Server", Callback = function() pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end) end })
@@ -1164,4 +1199,11 @@ pcall(function()
 		if getgenv then getgenv().GENHUB_V16_LOADED = false end
 	end)
 end)
-pcall(function() WindUI:Notify({ Title = "GEN HUB v16", Content = "Space Glass UI + All VBL features ready", Duration = 3 }) end)
+pcall(function()
+	if Window.SelectTab then
+		Window:SelectTab(unlocked and 1 or (KeyTab and 1 or 1))
+	elseif CourtTab and CourtTab.Select then
+		CourtTab:Select()
+	end
+end)
+pcall(function() WindUI:Notify({ Title = "GEN HUB v18", Content = "Space Glass UI + All VBL features ready", Duration = 3 }) end)
