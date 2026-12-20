@@ -11,9 +11,11 @@ local Workspace = game:GetService("Workspace")
 local TPS       = game:GetService("TeleportService")
 local VU        = game:GetService("VirtualUser")
 local Stats     = game:GetService("Stats")
-local NetSet    = game:GetService("NetworkSettings")
 local LP        = Players.LocalPlayer
 local Cam       = Workspace.CurrentCamera
+
+local NetSet = nil
+pcall(function() NetSet = game:GetService("NetworkSettings") end)
 
 local SECRET     = "GENHUB_VB_2024_x7k9m"
 local MASTER_KEY = "GENHUB-ONTOP"
@@ -68,14 +70,25 @@ local CFG = {
 }
 
 local function setFF(n,v)
-    if type(setfflag)=="function" and pcall(setfflag,n,tostring(v)) then return true end
-    if type(settings)=="function" then return pcall(function() settings():SetValue(n,v) end) end
+    if type(setfflag)=="function" then
+        local ok = pcall(setfflag,n,tostring(v))
+        if ok then return true end
+    end
+    if type(settings)=="function" then
+        return pcall(function() settings():SetValue(n,v) end)
+    end
     return false
 end
 
 local function setLag(s)
-    if pcall(function() NetSet.IncomingReplicationLag=s end) then return true end
-    return pcall(function() settings().Network.IncomingReplicationLag=s end)
+    if NetSet then
+        if pcall(function() NetSet.IncomingReplicationLag = s end) then
+            return true
+        end
+    end
+    return pcall(function()
+        settings().Network.IncomingReplicationLag = s
+    end)
 end
 
 local PROFILES = {
